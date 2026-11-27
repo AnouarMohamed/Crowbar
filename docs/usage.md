@@ -1,6 +1,6 @@
 # Usage
 
-Crowbar submits authentication attempts to selected services. I use it only with systems I own or have explicit permission to assess. For coursework and demonstrations, I use loopback or isolated virtual machines and synthetic credentials.
+Crowbar is a credential brute-force tool for authorized penetration testing. It submits supplied candidate passwords or key files to selected services and reports accepted credentials. I use it only on systems I own or have explicit permission to assess; for coursework and demonstrations, I use loopback or isolated virtual machines with synthetic credentials.
 
 ## Build and launch
 

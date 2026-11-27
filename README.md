@@ -1,15 +1,17 @@
 # Crowbar
 
-Crowbar is a C++17 command-line tool for testing authentication against SSH, RDP, OpenVPN, and VNC services. I use it to check explicitly authorized systems with credentials and key files supplied for the assessment. It delegates protocol work to established command-line clients and records whether an authentication attempt succeeds.
+Crowbar is a network credential brute-force tool for authorized penetration testing. I built it to cover authentication paths that are awkward or missing in general-purpose workflows, and to make those checks repeatable across targets and candidate files. It focuses on OpenVPN authentication and client-driven checks for RDP, SSH private keys, and VNC password files.
 
-Crowbar does not implement encryption, recover passwords from hashes, or decrypt network traffic. It submits candidate credentials to a service and observes the client result.
+I position Crowbar as a specialized companion to tools such as THC Hydra, not a replacement. Hydra's current service list includes RDP, SSH, SSH-key authentication, and VNC, while it does not list OpenVPN. Crowbar's clearest protocol gap is therefore OpenVPN; its other modes provide a different workflow by driving FreeRDP, OpenSSH, and a VNC viewer with target and candidate files. Hydra's module set changes, so comparisons should be checked against the installed version. ([Hydra service list](https://github.com/vanhauser-thc/thc-hydra/blob/master/hydra.1))
+
+Crowbar submits the supplied candidate credentials to a service and observes the client result. It does not implement encryption, recover passwords from hashes, or decrypt network traffic.
 
 ## Features
 
-- SSH private-key authentication through OpenSSH.
-- RDP authentication through FreeRDP.
-- OpenVPN username/password authentication through OpenVPN.
-- VNC password-file authentication through a VNC viewer.
+- SSH private-key candidate testing through OpenSSH.
+- RDP authentication attempts through FreeRDP's authentication-only mode.
+- OpenVPN username/password attempts through the OpenVPN client.
+- VNC password-file attempts through a VNC viewer.
 - IPv4 address, CIDR, inclusive range, wildcard, comma-separated target, and target-file expansion.
 - Optional Nmap discovery before authentication attempts.
 - Bounded worker concurrency and process timeouts.
@@ -54,7 +56,7 @@ cmake --install build
 
 ## Quick start
 
-Use loopback or isolated lab machines and synthetic credentials. These examples require the corresponding local service and client to be installed.
+Use Crowbar only within an authorized penetration test or a lab you control. These examples use loopback and synthetic credentials; they require the corresponding local service and client.
 
 ### SSH key
 
@@ -124,7 +126,7 @@ Treat output files as sensitive because they contain targets, usernames, key pat
 
 ## Architecture and design notes
 
-The C++ code expands and validates target addresses, builds a bounded attempt plan, then runs client processes through a fixed-size worker pool. Child processes receive separate arguments and their combined output is captured with a timeout. Each mode applies its own success-detection rule. See [Architecture](docs/architecture.md) and [Security and scope](docs/security-and-scope.md).
+The C++ code expands and validates target addresses, builds a bounded brute-force attempt plan, then runs client processes through a fixed-size worker pool. Child processes receive separate arguments and their combined output is captured with a timeout. Each mode applies its own success-detection rule. See [Architecture](docs/architecture.md) and [Security and scope](docs/security-and-scope.md).
 
 The cryptography notes explain what Crowbar tests and how SSH signatures and password-verifier KDFs relate to the project. See [Cryptography notes](docs/cryptography-notes.md).
 

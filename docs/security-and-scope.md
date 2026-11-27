@@ -1,6 +1,6 @@
 # Security and scope
 
-Crowbar makes repeated authentication attempts. I run it only against systems I own or am explicitly authorized to assess. Coursework and demonstrations should use loopback or isolated virtual machines, synthetic accounts, and a small target/credential set.
+Crowbar automates credential brute-force attempts as part of an authorized penetration test. I run it only against systems I own or am explicitly authorized to assess. Coursework and demonstrations should use loopback or isolated virtual machines, synthetic accounts, and a small target/credential set.
 
 ## Scope and operational impact
 
@@ -37,5 +37,5 @@ Use synthetic credentials, restrict output directory permissions, and remove lab
 
 ## Limitations
 
-Crowbar is an authentication-testing client, not a cryptographic protocol implementation. Success detection for RDP, OpenVPN, and VNC depends partly on client output strings and can vary by client version or locale. RDP password arguments are visible to local process inspection, and OpenVPN temporary-file removal does not guarantee secure erasure. Use controlled systems and interpret results alongside service-side logs.
+Crowbar is a credential brute-force client, not a cryptographic protocol implementation. Success detection for RDP, OpenVPN, and VNC depends partly on client output strings and can vary by client version or locale. RDP password arguments are visible to local process inspection, and OpenVPN temporary-file removal does not guarantee secure erasure. Use controlled systems and interpret results alongside service-side logs.
 

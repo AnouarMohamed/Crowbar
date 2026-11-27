@@ -4,7 +4,7 @@ This page explains the cryptographic concepts related to Crowbar's authenticatio
 
 ## What Crowbar does
 
-Crowbar supplies candidate passwords or key files to external authentication clients and observes whether the target accepts them. It does not implement SSH, TLS, OpenVPN, RDP, or VNC cryptography. It does not decrypt traffic or recover plaintext passwords from password hashes.
+Crowbar is a credential brute-force tool used in penetration tests. It supplies candidate passwords or key files to external authentication clients and observes whether the target accepts them. It does not implement SSH, TLS, OpenVPN, RDP, or VNC cryptography. It does not decrypt traffic or recover plaintext passwords from password hashes.
 
 ## SSH public-key authentication
 

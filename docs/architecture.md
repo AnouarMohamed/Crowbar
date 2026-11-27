@@ -1,6 +1,10 @@
 # Architecture
 
-This document describes the C++ implementation and the flow from CLI input to an authentication result.
+Crowbar is a credential brute-force tool for authorized penetration testing. This document describes how the C++ implementation turns a scoped target and supplied candidate credentials or keys into authentication attempts and results.
+
+## Role alongside general-purpose crackers
+
+I use Crowbar as a specialized penetration-testing companion to broad tools such as Hydra. Crowbar's clearest protocol-level distinction is its OpenVPN mode. It also drives OpenSSH, FreeRDP, and a VNC viewer with candidate key/password files. Hydra's current service list includes RDP, SSH, SSH-key authentication, and VNC, so Crowbar does not claim those protocols are absent from Hydra; it offers a different client-driven workflow for them. [Hydra's current module list](https://github.com/vanhauser-thc/thc-hydra/blob/master/hydra.1)
 
 ## Source layout
 
@@ -19,7 +23,7 @@ This document describes the C++ implementation and the flow from CLI input to an
 2. The program validates required inputs, ports, worker count, and timeout.
 3. `load_targets()` loads target expressions and expands each into IPv4 addresses. Duplicate addresses are removed while preserving first-seen order.
 4. If discovery is enabled, Nmap scans the expanded targets in batches of 128 and Crowbar retains addresses with the selected port open.
-5. `build_jobs()` creates the per-target authentication job plan. It rejects plans larger than 200,000 attempts.
+5. `build_jobs()` creates the per-target brute-force plan from the supplied usernames, passwords, and key files. It rejects plans larger than 200,000 attempts.
 6. `run_jobs()` places jobs in a shared queue and starts up to the configured number of workers.
 7. Each worker builds an argument vector, launches the selected external client using `posix_spawnp`, captures combined stdout/stderr, and enforces a timeout.
 8. Mode-specific logic determines success. Crowbar logs an attempt without the password and writes successful results without passwords.
