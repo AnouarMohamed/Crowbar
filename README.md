@@ -1,0 +1,130 @@
+# Crowbar
+
+Crowbar is a C++17 command-line tool for testing authentication against SSH, RDP, OpenVPN, and VNC services. I use it to check explicitly authorized systems with credentials and key files supplied for the assessment. It delegates protocol work to established command-line clients and records whether an authentication attempt succeeds.
+
+Crowbar does not implement encryption, recover passwords from hashes, or decrypt network traffic. It submits candidate credentials to a service and observes the client result.
+
+## Features
+
+- SSH private-key authentication through OpenSSH.
+- RDP authentication through FreeRDP.
+- OpenVPN username/password authentication through OpenVPN.
+- VNC password-file authentication through a VNC viewer.
+- IPv4 address, CIDR, inclusive range, wildcard, comma-separated target, and target-file expansion.
+- Optional Nmap discovery before authentication attempts.
+- Bounded worker concurrency and process timeouts.
+- Argument-vector process launches; Crowbar does not build shell command strings.
+- Attempt and result files that omit passwords.
+
+## Requirements
+
+- A C++17 compiler.
+- CMake 3.16 or later.
+- POSIX/Linux process APIs (`posix_spawn`, `poll`, and process groups).
+- The external clients for the selected mode:
+
+| Mode | Default client | Option to override |
+| --- | --- | --- |
+| SSH | `ssh` | `--ssh-client` |
+| RDP | `xfreerdp` | `--rdp-client` |
+| OpenVPN | `openvpn` | `--openvpn-client` |
+| VNC | `vncviewer` | `--vnc-client` |
+| Discovery | `nmap` | `--nmap` |
+
+Each client must be available on `PATH` or supplied by its option. Crowbar does not install these programs. OpenVPN mode requires root privileges because the client may create a tunnel interface.
+
+## Build
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+Run the test suite with:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+The executable is `build/crowbar`. To install it to the configured system prefix:
+
+```bash
+cmake --install build
+```
+
+## Quick start
+
+Use loopback or isolated lab machines and synthetic credentials. These examples require the corresponding local service and client to be installed.
+
+### SSH key
+
+```bash
+./build/crowbar -b sshkey -s 127.0.0.1/32 -u lab-user -k ./lab-keys/
+```
+
+The key path may be one private key or a directory. Crowbar recursively finds regular files and skips files with the `.pub` extension.
+
+### RDP
+
+```bash
+./build/crowbar -b rdp -s 127.0.0.1/32 -u lab-user -c 'lab-password'
+```
+
+RDP certificate validation is enabled by default. `--ignore-rdp-cert` disables it and should be used only when the lab requires that behavior.
+
+### OpenVPN
+
+```bash
+sudo ./build/crowbar -b openvpn -s 127.0.0.1/32 \
+  -u lab-user -c 'lab-password' -m ./lab/client.conf
+```
+
+Crowbar supplies the target and port to OpenVPN. Remove any `remote` directive from the provided configuration so the target remains explicit.
+
+### VNC
+
+```bash
+./build/crowbar -b vnckey -s 127.0.0.1/32 -k ./lab/vnc-password
+```
+
+VNC mode accepts one VNC password file, not a directory or a list of passwords.
+
+### Lists and discovery
+
+```bash
+./build/crowbar -b rdp -S ./lab/targets.txt \
+  -U ./lab/usernames.txt -C ./lab/passwords.txt -n 4 -t 10
+```
+
+To discover hosts with the selected mode's port open before testing:
+
+```bash
+./build/crowbar -b rdp -s 127.0.0.1/32 \
+  -u lab-user -c 'lab-password' -d
+```
+
+See [Usage](docs/usage.md) for every option and mode-specific behavior.
+
+## Defaults and limits
+
+| Mode | Default port |
+| --- | ---: |
+| OpenVPN | 443 |
+| RDP | 3389 |
+| SSH | 22 |
+| VNC | 5901 |
+
+The default worker count is 5, the default client timeout is 15 seconds, and the maximum worker count is 256. Crowbar rejects target expansions above 65,536 addresses and attempt plans above 200,000 jobs. A CIDR expansion includes every address in the block, including network and broadcast addresses where those concepts apply; it does not filter them out.
+
+## Output and secrets
+
+Crowbar appends attempt descriptions to `crowbar.log` and statuses and successful results to `crowbar.out` in the current directory. Passwords are not written to these files. RDP still receives its password as a process argument, which may be visible to other local processes with sufficient permissions. OpenVPN receives credentials through a temporary file created with mode `0600`; Crowbar removes it when the attempt completes. The operating system or a process crash may affect cleanup.
+
+Treat output files as sensitive because they contain targets, usernames, key paths, and successful results. Use synthetic lab credentials and protect the output directory.
+
+## Architecture and design notes
+
+The C++ code expands and validates target addresses, builds a bounded attempt plan, then runs client processes through a fixed-size worker pool. Child processes receive separate arguments and their combined output is captured with a timeout. Each mode applies its own success-detection rule. See [Architecture](docs/architecture.md) and [Security and scope](docs/security-and-scope.md).
+
+The cryptography notes explain what Crowbar tests and how SSH signatures and password-verifier KDFs relate to the project. See [Cryptography notes](docs/cryptography-notes.md).
+

@@ -1,0 +1,6 @@
+crowbar.out
+crowbar.log
+build/
+CMakeFiles/
+CMakeCache.txt
+Testing/

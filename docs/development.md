@@ -1,0 +1,37 @@
+# Development
+
+## Build requirements
+
+- C++17 compiler
+- CMake 3.16 or later
+- POSIX/Linux system APIs for process launch, pipes, polling, and process groups
+- No third-party C++ libraries are required
+
+Protocol clients are runtime dependencies, not build dependencies. Install only the client used for the mode under test and pass a custom executable path when needed.
+
+## Build and test
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, and expansion limits. Its CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, and process timeouts; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
+
+## Install
+
+```bash
+cmake --install build
+```
+
+CMake installs the `crowbar` executable to its configured prefix. Use `cmake --install build --prefix /path` to select a non-default prefix.
+
+## Design boundaries
+
+- `crowbar_core` contains target expansion so it can be built and tested separately from external-client orchestration.
+- `src/main.cpp` owns option validation, job generation, process management, result detection, logging, and concurrency.
+- `posix_spawnp` accepts an argument vector; do not replace it with shell command construction.
+- Avoid logging passwords, command lines containing secrets, or raw client output.
+- Keep integration tests local, deterministic, and isolated from public targets.
+

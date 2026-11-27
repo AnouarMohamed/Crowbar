@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+crowbar_bin="$1"
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+
+cat > "$tmp_dir/rdp-ok" <<'CLIENT'
+#!/bin/sh
+printf '%s\n' "$@" > "$CROWBAR_CAPTURE_ARGS"
+printf 'Authentication only, exit status 0\n'
+CLIENT
+chmod 700 "$tmp_dir/rdp-ok"
+
+cat > "$tmp_dir/nmap-fake" <<'CLIENT'
+#!/bin/sh
+printf 'Host: 127.0.0.1 () Status: Up\n'
+printf 'Host: 127.0.0.1 () Ports: 3389/open/tcp//ms-wbt-server///\n'
+CLIENT
+chmod 700 "$tmp_dir/nmap-fake"
+
+export CROWBAR_CAPTURE_ARGS="$tmp_dir/client-args"
+"$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c private-test-secret -d \
+  --nmap "$tmp_dir/nmap-fake" \
+  --rdp-client "$tmp_dir/rdp-ok" -l "$tmp_dir/attempts.log" \
+  -o "$tmp_dir/results.out" -n 2 -t 2
+
+grep -q ' SUCCESS RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/results.out"
+grep -q '^/p:private-test-secret$' "$tmp_dir/client-args"
+if grep -Fq 'private-test-secret' "$tmp_dir/attempts.log" "$tmp_dir/results.out"; then
+    echo "password leaked into Crowbar output" >&2
+    exit 1
+fi
+
+cat > "$tmp_dir/ssh-ok" <<'CLIENT'
+#!/bin/sh
+printf 'Authenticated to 127.0.0.1 ([127.0.0.1]:22) using "publickey".\n' >&2
+exit 255
+CLIENT
+chmod 700 "$tmp_dir/ssh-ok"
+: > "$tmp_dir/test-key"
+"$crowbar_bin" -b sshkey -s 127.0.0.1/32 -u test-user -k "$tmp_dir/test-key" \
+  --ssh-client "$tmp_dir/ssh-ok" -l "$tmp_dir/ssh-attempts.log" \
+  -o "$tmp_dir/ssh-results.out" -n 1 -t 2
+grep -q ' SUCCESS SSH 127\.0\.0\.1 user=test-user' "$tmp_dir/ssh-results.out"
+
+cat > "$tmp_dir/vnc-ok" <<'CLIENT'
+#!/bin/sh
+printf '%s\n' "$@" > "$CROWBAR_CAPTURE_ARGS_VNC"
+printf 'Authentication successful\n'
+sleep 5
+CLIENT
+chmod 700 "$tmp_dir/vnc-ok"
+: > "$tmp_dir/vnc-password-file"
+export CROWBAR_CAPTURE_ARGS_VNC="$tmp_dir/vnc-client-args"
+"$crowbar_bin" -b vnckey -s 127.0.0.1/32 -k "$tmp_dir/vnc-password-file" \
+  --vnc-client "$tmp_dir/vnc-ok" -l "$tmp_dir/vnc-attempts.log" \
+  -o "$tmp_dir/vnc-results.out" -n 1 -t 2
+grep -q ' SUCCESS VNC 127\.0\.0\.1' "$tmp_dir/vnc-results.out"
+grep -q '^127\.0\.0\.1::5901$' "$tmp_dir/vnc-client-args"
+
+cat > "$tmp_dir/rdp-slow" <<'CLIENT'
+#!/bin/sh
+sleep 5
+CLIENT
+chmod 700 "$tmp_dir/rdp-slow"
+
+"$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
+  --rdp-client "$tmp_dir/rdp-slow" -l "$tmp_dir/slow-attempts.log" \
+  -o "$tmp_dir/slow-results.out" -n 1 -t 1 -v
+grep -q ' TIMEOUT RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/slow-results.out"
+
+echo "CLI smoke tests passed"
