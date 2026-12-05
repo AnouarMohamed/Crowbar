@@ -5,7 +5,7 @@
 - C++20 compiler
 - CMake 3.16 or later
 - POSIX/Linux system APIs for the current process-driven CLI
-- No third-party C++ libraries are required by the current scaffolds
+- Optional: libssh 0.11.5+ for the native SSH adapter; 0.12.2 is recommended
 
 The portable core and engine libraries build on Windows with `-DCROWBAR_BUILD_LEGACY_CLI=OFF`. Native protocol dependencies will be pinned as their adapters are implemented; see [Native engine architecture](native-architecture.md).
 
@@ -19,7 +19,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, overflow rejection, and expansion limits. Engine tests cover common validation, cancellation, structured outcomes, backend metadata, and the rule that native scaffolds cannot simulate success. The CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, noninteractive child stdin, process timeouts, execution-error exit statuses, owner-only output permissions, symbolic-link rejection, and signal-driven process-group cleanup; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
+The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, overflow rejection, and expansion limits. Engine tests cover common validation, cancellation, structured outcomes, backend metadata, and the rule that native scaffolds cannot simulate success. When libssh and the local test prerequisites are present, `native_ssh_smoke` also starts an unprivileged loopback-only `sshd` with generated keys to test real key/password outcomes and strict/accept-new host verification without touching user or system SSH configuration. The CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, noninteractive child stdin, process timeouts, execution-error exit statuses, owner-only output permissions, symbolic-link rejection, and signal-driven process-group cleanup; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
 
 ## Install
 

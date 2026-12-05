@@ -54,15 +54,19 @@ int main() {
         engines.push_back(crowbar::make_native_rdp_engine());
         engines.push_back(crowbar::make_native_openvpn_engine());
         for (auto& engine : engines) {
-            expect(engine->descriptor().state == crowbar::BackendState::Scaffold,
-                   "native engine reports its scaffold state");
+            expect(engine->descriptor().state == crowbar::BackendState::Scaffold ||
+                       (engine->descriptor().protocol == crowbar::Protocol::Ssh &&
+                        engine->descriptor().state == crowbar::BackendState::Operational),
+                   "only a compiled libssh adapter may be operational");
             attempt = password_attempt(engine->descriptor().protocol);
-            const auto result = engine->authenticate(attempt, {});
-            expect(result.outcome == crowbar::Outcome::BackendUnavailable,
-                   "native scaffold cannot report a false authentication result");
-            expect(!result.authenticated(), "native scaffold is not authenticated");
-            expect(result.detail.find(attempt.secret) == std::string::npos,
-                   "result detail never contains the candidate secret");
+            if (engine->descriptor().state == crowbar::BackendState::Scaffold) {
+                const auto result = engine->authenticate(attempt, {});
+                expect(result.outcome == crowbar::Outcome::BackendUnavailable,
+                       "native scaffold cannot report a false authentication result");
+                expect(!result.authenticated(), "native scaffold is not authenticated");
+                expect(result.detail.find(attempt.secret) == std::string::npos,
+                       "result detail never contains the candidate secret");
+            }
 
             std::stop_source cancellation;
             cancellation.request_stop();
@@ -86,8 +90,10 @@ int main() {
         for (const auto& descriptor : registry) {
             if (descriptor.kind == crowbar::BackendKind::Native) {
                 ++native_count;
-                expect(descriptor.state == crowbar::BackendState::Scaffold,
-                       "registry reports native scaffolds honestly");
+                expect(descriptor.state == crowbar::BackendState::Scaffold ||
+                           (descriptor.protocol == crowbar::Protocol::Ssh &&
+                            descriptor.state == crowbar::BackendState::Operational),
+                       "registry only marks a compiled native adapter operational");
             }
         }
         expect(native_count == 3, "registry includes every requested native engine");

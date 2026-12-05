@@ -23,7 +23,8 @@ Crowbar submits the supplied candidate credentials to a service and observes the
 - A C++20 compiler.
 - CMake 3.16 or later.
 - The current CLI requires POSIX/Linux process APIs (`posix_spawn`, `poll`, and process groups). The core and native-engine libraries can also be built without the legacy CLI on Windows.
-- The external clients for the selected mode:
+- Optional for the new native SSH engine API: libssh 0.11.5 or newer (0.12.2 recommended). CMake builds the adapter when found; `CROWBAR_ENABLE_NATIVE_SSH=OFF` disables it. The main CLI does not select native engines yet.
+- The external clients for the selected legacy mode:
 
 | Mode | Default client | Option to override |
 | --- | --- | --- |
@@ -128,7 +129,7 @@ Treat output files as sensitive because they contain targets, usernames, key pat
 
 The C++ code expands and validates target addresses, builds a bounded brute-force attempt plan, then runs client processes through a fixed-size worker pool. Child processes receive separate arguments and their combined output is captured with a timeout. Each mode applies its own success-detection rule. See [Architecture](docs/architecture.md) and [Security and scope](docs/security-and-scope.md).
 
-Crowbar is also developing native libssh, FreeRDP, and OpenVPN 3 engines with structured result classification and Linux/Windows support. Those engines are currently explicit non-operational scaffolds; the process-driven CLI remains the operational implementation. See [Native engine architecture](docs/native-architecture.md) for the migration design and upstream integration constraints.
+Crowbar is also developing native libssh, FreeRDP, and OpenVPN 3 engines with structured result classification and Linux/Windows support. The libssh adapter is operational and loopback-tested through the new engine API but is not yet selectable in the main CLI; RDP and OpenVPN remain explicit scaffolds. The process-driven CLI remains the operational implementation. See [Native engine architecture](docs/native-architecture.md) for the migration design and upstream integration constraints.
 
 The cryptography notes explain what Crowbar tests and how SSH signatures and password-verifier KDFs relate to the project. See [Cryptography notes](docs/cryptography-notes.md).
 

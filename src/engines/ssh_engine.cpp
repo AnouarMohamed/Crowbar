@@ -4,7 +4,13 @@
 
 #include <utility>
 
+#ifdef CROWBAR_WITH_LIBSSH
+#include "libssh_engine.hpp"
+#endif
+
 namespace crowbar {
+
+#ifndef CROWBAR_WITH_LIBSSH
 namespace {
 
 BackendDescriptor ssh_descriptor() {
@@ -18,7 +24,7 @@ BackendDescriptor ssh_descriptor() {
             .private_key = true,
             .keyboard_interactive = true,
         },
-        "scaffold only: the libssh 0.12.2 adapter is not implemented",
+        "scaffold only: build with libssh 0.11.5 or newer to enable the native adapter",
     };
 }
 
@@ -37,9 +43,14 @@ private:
 };
 
 }  // namespace
+#endif
 
 std::unique_ptr<IAuthEngine> make_native_ssh_engine(SshEngineOptions options) {
+#ifdef CROWBAR_WITH_LIBSSH
+    return detail::make_libssh_engine(std::move(options));
+#else
     return std::make_unique<NativeSshEngine>(std::move(options));
+#endif
 }
 
 }  // namespace crowbar
