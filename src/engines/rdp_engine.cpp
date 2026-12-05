@@ -4,7 +4,13 @@
 
 #include <utility>
 
+#ifdef CROWBAR_WITH_FREERDP
+#include "freerdp_engine.hpp"
+#endif
+
 namespace crowbar {
+
+#ifndef CROWBAR_WITH_FREERDP
 namespace {
 
 BackendDescriptor rdp_descriptor() {
@@ -17,7 +23,7 @@ BackendDescriptor rdp_descriptor() {
             .password = true,
             .domain = true,
         },
-        "scaffold only: the FreeRDP 3.x NLA adapter is not implemented",
+        "scaffold only: build with FreeRDP 3.20.1 or newer to enable the native adapter",
     };
 }
 
@@ -36,9 +42,14 @@ private:
 };
 
 }  // namespace
+#endif
 
 std::unique_ptr<IAuthEngine> make_native_rdp_engine(RdpEngineOptions options) {
+#ifdef CROWBAR_WITH_FREERDP
+    return detail::make_freerdp_engine(std::move(options));
+#else
     return std::make_unique<NativeRdpEngine>(std::move(options));
+#endif
 }
 
 }  // namespace crowbar

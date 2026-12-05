@@ -2,7 +2,7 @@
 
 ## Current status
 
-Crowbar is migrating from process-only authentication drivers to native, library-backed engines. The shared C++20 API is present, and the libssh adapter is operational when built with libssh 0.11.5 or newer. It is currently exercised through its public engine API and loopback integration tests; **it is not yet selectable in the main CLI**. RDP and OpenVPN remain explicit `BackendState::Scaffold` implementations and return `Outcome::BackendUnavailable`.
+Crowbar is migrating from process-only authentication drivers to native, library-backed engines. The shared C++20 API is present. The libssh adapter is operational with libssh 0.11.5+, and the FreeRDP adapter is operational with FreeRDP 3.20.1+ (3.34.1 used for the pinned fetched build). They are exercised through the public engine API; **neither is selectable in the main CLI yet**. OpenVPN remains an explicit `BackendState::Scaffold` and returns `Outcome::BackendUnavailable`. SSH has real loopback authentication tests; RDP has numeric classification and loopback transport tests, while real NLA success requires an isolated Windows Server fixture.
 
 The existing process-driven CLI remains the operational backend on POSIX. Portable core/engine libraries can be built on Windows with `CROWBAR_BUILD_LEGACY_CLI=OFF`; this is build portability, not a completed Windows CLI release.
 
@@ -35,7 +35,7 @@ The existing process-driven CLI remains the operational backend on POSIX. Portab
 | RDP | FreeRDP 3.34.1 (3.20.1+ required for the reviewed cancellation fix) | NLA-only authentication, domains, deterministic certificate policy, numeric error classification, cross-thread abort | Apache-2.0 |
 | OpenVPN | OpenVPN 3 Core, pinned reviewed release | Profile merge/evaluation, strict remote override, credentials, structured events, null TUN, stop/join lifecycle | MPL-2.0 or AGPL-3.0-only with upstream exception; select and document before distribution |
 
-No upstream source is vendored. Dependency resolution prefers CMake packages on Windows and CMake/pkg-config packages on Linux, with pinned FetchContent/submodule builds only where packaging is insufficient. Set `CROWBAR_ENABLE_NATIVE_SSH=OFF` to build without libssh; the SSH factory then returns the unavailable scaffold.
+No upstream source is vendored. Dependency resolution prefers CMake packages on Windows and CMake/pkg-config packages on Linux, with pinned FetchContent/submodule builds only where packaging is insufficient. Set `CROWBAR_ENABLE_NATIVE_SSH=OFF` to build without libssh; the SSH factory then returns the unavailable scaffold. Set `CROWBAR_ENABLE_NATIVE_RDP=OFF` for the equivalent RDP behavior. If no FreeRDP development package is available, `CROWBAR_FETCH_FREERDP=ON` fetches the pinned 3.34.1 release and builds only the core libraries without UI, client binaries, channels, or upstream tests.
 
 ### SSH: libssh
 
@@ -75,7 +75,7 @@ References: [developer guide](https://openvpn.github.io/openvpn3), [ClientAPI](h
 
 ## Migration sequence
 
-1. **Complete:** portable target parser, shared result contract, native scaffolds, backend metadata, cross-platform build rules, and a loopback-tested libssh adapter.
+1. **Complete:** portable target parser, shared result contract, backend metadata, cross-platform build rules, a loopback-tested libssh adapter, and a pinned FreeRDP adapter with transport/error tests.
 2. Complete the remaining native engines one at a time with local negative/positive protocol tests; keep process backends selectable for compatibility.
 3. Move campaign scheduling to the shared API: global/per-target/per-account concurrency, exactly-once policy, stop-on-success, cancellation, and lockout safeguards.
 4. Add atomic resume state and JSONL/CSV reporting with candidate references and native error codes.

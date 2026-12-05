@@ -30,9 +30,9 @@ struct OpenVpnEngineOptions {
     bool disable_dco = true;
 };
 
-// These factories currently return explicit Scaffold backends. Their
-// authenticate() methods never claim success; they report BackendUnavailable
-// until the pinned upstream library adapters are implemented.
+// Factories return Operational adapters only when their upstream dependency
+// is compiled in. Otherwise they return an explicit Scaffold backend whose
+// authenticate() method reports BackendUnavailable, never simulated success.
 std::unique_ptr<IAuthEngine> make_native_ssh_engine(SshEngineOptions options = {});
 std::unique_ptr<IAuthEngine> make_native_rdp_engine(RdpEngineOptions options = {});
 std::unique_ptr<IAuthEngine> make_native_openvpn_engine(OpenVpnEngineOptions options = {});

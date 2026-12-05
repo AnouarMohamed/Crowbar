@@ -55,9 +55,9 @@ int main() {
         engines.push_back(crowbar::make_native_openvpn_engine());
         for (auto& engine : engines) {
             expect(engine->descriptor().state == crowbar::BackendState::Scaffold ||
-                       (engine->descriptor().protocol == crowbar::Protocol::Ssh &&
+                       (engine->descriptor().protocol != crowbar::Protocol::OpenVpn &&
                         engine->descriptor().state == crowbar::BackendState::Operational),
-                   "only a compiled libssh adapter may be operational");
+                   "only compiled native adapters may be operational");
             attempt = password_attempt(engine->descriptor().protocol);
             if (engine->descriptor().state == crowbar::BackendState::Scaffold) {
                 const auto result = engine->authenticate(attempt, {});
@@ -91,7 +91,7 @@ int main() {
             if (descriptor.kind == crowbar::BackendKind::Native) {
                 ++native_count;
                 expect(descriptor.state == crowbar::BackendState::Scaffold ||
-                           (descriptor.protocol == crowbar::Protocol::Ssh &&
+                           (descriptor.protocol != crowbar::Protocol::OpenVpn &&
                             descriptor.state == crowbar::BackendState::Operational),
                        "registry only marks a compiled native adapter operational");
             }
