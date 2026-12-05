@@ -10,11 +10,14 @@ I use Crowbar as a specialized penetration-testing companion to broad tools such
 
 | Path | Responsibility |
 | --- | --- |
-| `CMakeLists.txt` | C++17 build, executable, core library, installation, and CTest target. |
+| `CMakeLists.txt` | C++20 build, executable, portable libraries, installation, and CTest targets. |
 | `include/crowbar/core.hpp` | Public declarations for IPv4 target expansion. |
-| `src/core.cpp` | IPv4 parsing, CIDR/range/wildcard expansion, deduplication, and expansion limits. |
+| `src/core.cpp` | Portable IPv4 parsing, CIDR/range/wildcard expansion, deduplication, and expansion limits. |
+| `include/crowbar/engine.hpp` | Shared authentication attempts, structured outcomes, cancellation, and backend metadata. |
+| `src/engines/` | Native SSH/RDP/OpenVPN scaffolds and backend registry; not yet network-operational. |
 | `src/main.cpp` | CLI parsing, validation, job planning, process management, worker threads, logging, and service modes. |
 | `tests/core_tests.cpp` | Unit tests for target expansion and validation. |
+| `tests/engine_tests.cpp` | Network-free tests for validation, outcomes, cancellation, and backend state. |
 | `images/` | Project screenshots. |
 
 ## Runtime flow

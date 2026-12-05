@@ -2,10 +2,12 @@
 
 ## Build requirements
 
-- C++17 compiler
+- C++20 compiler
 - CMake 3.16 or later
-- POSIX/Linux system APIs for process launch, pipes, polling, and process groups
-- No third-party C++ libraries are required
+- POSIX/Linux system APIs for the current process-driven CLI
+- No third-party C++ libraries are required by the current scaffolds
+
+The portable core and engine libraries build on Windows with `-DCROWBAR_BUILD_LEGACY_CLI=OFF`. Native protocol dependencies will be pinned as their adapters are implemented; see [Native engine architecture](native-architecture.md).
 
 Protocol clients are runtime dependencies, not build dependencies. Install only the client used for the mode under test and pass a custom executable path when needed.
 
@@ -17,7 +19,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, and expansion limits. Its CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, and process timeouts; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
+The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, overflow rejection, and expansion limits. Engine tests cover common validation, cancellation, structured outcomes, backend metadata, and the rule that native scaffolds cannot simulate success. The CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, and process timeouts; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
 
 ## Install
 
