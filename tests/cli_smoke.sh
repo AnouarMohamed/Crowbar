@@ -7,6 +7,10 @@ trap 'rm -rf "$tmp_dir"' EXIT
 
 cat > "$tmp_dir/rdp-ok" <<'CLIENT'
 #!/bin/sh
+if [ "$(readlink "/proc/$$/fd/0")" != '/dev/null' ]; then
+    echo 'client stdin was not redirected to /dev/null' >&2
+    exit 64
+fi
 printf '%s\n' "$@" > "$CROWBAR_CAPTURE_ARGS"
 printf 'Authentication only, exit status 0\n'
 CLIENT
@@ -89,5 +93,16 @@ chmod 700 "$tmp_dir/rdp-slow"
   --rdp-client "$tmp_dir/rdp-slow" -l "$tmp_dir/slow-attempts.log" \
   -o "$tmp_dir/slow-results.out" -n 1 -t 1 -v
 grep -q ' TIMEOUT RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/slow-results.out"
+
+if "$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
+  --rdp-client "$tmp_dir/does-not-exist" -l "$tmp_dir/missing-attempts.log" \
+  -o "$tmp_dir/missing-results.out" -n 1 -t 1; then
+    echo 'client launch failure returned a zero exit status' >&2
+    exit 1
+fi
+grep -q ' ERROR RDP 127\.0\.0\.1 user=test-user: could not start ' \
+  "$tmp_dir/missing-results.out"
+grep -q 'Complete: 1 attempts, 0 successes, 1 execution errors' \
+  "$tmp_dir/missing-results.out"
 
 echo "CLI smoke tests passed"

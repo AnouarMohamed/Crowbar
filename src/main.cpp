@@ -465,13 +465,10 @@ ProcessResult run_process(const std::string& executable,
                           unsigned timeout_seconds,
                           const std::string& stop_on_output = {}) {
     int pipe_fds[2];
-    if (pipe(pipe_fds) != 0) throw std::runtime_error("could not create process output pipe");
-    for (const int fd : pipe_fds) {
-        if (fcntl(fd, F_SETFD, FD_CLOEXEC) == -1) {
-            close(pipe_fds[0]);
-            close(pipe_fds[1]);
-            throw std::runtime_error("could not secure process output pipe");
-        }
+    // Atomic CLOEXEC avoids another worker spawning a client between pipe()
+    // and fcntl(), which could otherwise inherit this attempt's descriptors.
+    if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
+        throw std::runtime_error("could not create process output pipe");
     }
 
     std::vector<char*> argv;
@@ -486,7 +483,9 @@ ProcessResult run_process(const std::string& executable,
         close(pipe_fds[1]);
         throw std::runtime_error("could not prepare external client process");
     }
-    int action_error = posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], STDOUT_FILENO);
+    int action_error = posix_spawn_file_actions_addopen(
+        &actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    if (action_error == 0) action_error = posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], STDOUT_FILENO);
     if (action_error == 0) action_error = posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], STDERR_FILENO);
     if (action_error == 0) action_error = posix_spawn_file_actions_addclose(&actions, pipe_fds[0]);
     if (action_error == 0) action_error = posix_spawn_file_actions_addclose(&actions, pipe_fds[1]);
@@ -494,7 +493,7 @@ ProcessResult run_process(const std::string& executable,
         posix_spawn_file_actions_destroy(&actions);
         close(pipe_fds[0]);
         close(pipe_fds[1]);
-        throw std::runtime_error("could not configure external client output");
+        throw std::runtime_error("could not configure external client I/O");
     }
 
     posix_spawnattr_t attributes;
@@ -786,7 +785,7 @@ bool run_job(const Options& options, const Job& job, Logger& logger) {
     return success;
 }
 
-void run_jobs(const Options& options, std::vector<Job> jobs, Logger& logger) {
+std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logger) {
     std::deque<Job> queue(jobs.begin(), jobs.end());
     std::mutex queue_mutex;
     std::atomic<std::size_t> attempted{0};
@@ -826,6 +825,7 @@ void run_jobs(const Options& options, std::vector<Job> jobs, Logger& logger) {
                                 std::to_string(successes.load()) + " successes, " +
                                 std::to_string(errors.load()) + " execution errors";
     logger.status(summary);
+    return errors.load();
 }
 
 int main_impl(int argc, char** argv) {
@@ -859,8 +859,8 @@ int main_impl(int argc, char** argv) {
     }
 
     auto jobs = build_jobs(options, targets);
-    run_jobs(options, std::move(jobs), logger);
-    return 0;
+    const auto execution_errors = run_jobs(options, std::move(jobs), logger);
+    return execution_errors == 0 ? 0 : 1;
 }
 
 }  // namespace
