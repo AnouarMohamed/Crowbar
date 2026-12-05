@@ -43,7 +43,7 @@ When `-k` is a directory, Crowbar recursively includes regular files other than 
 ./build/crowbar -b rdp -s 127.0.0.1/32 -U ./lab/users.txt -C ./lab/passwords.txt
 ```
 
-The default client is `xfreerdp`. For an installation that names the binary `xfreerdp3`, pass `--rdp-client xfreerdp3`. Certificate validation is enabled unless `--ignore-rdp-cert` is added.
+The default client is `xfreerdp`. For an installation that names the binary `xfreerdp3`, pass `--rdp-client xfreerdp3`. Crowbar forces NLA and `/cert:deny` unless `--ignore-rdp-cert` is added. Only FreeRDP's explicit authentication-only success message counts as success; internal errors and access-privilege errors are not treated as valid credentials.
 
 ### OpenVPN
 
@@ -52,7 +52,7 @@ sudo ./build/crowbar -b openvpn -s 127.0.0.1/32 \
   -u lab-user -c 'lab-password' -m ./lab/client.conf
 ```
 
-The default port is 443. OpenVPN mode requires root privileges and a configuration without `remote` directives; Crowbar supplies the destination itself. OpenVPN can create a tunnel and affect routing, so use an isolated lab configuration.
+The default port is 443. OpenVPN mode requires root privileges and a configuration without `remote` or nested `config` directives. Crowbar loads the profile first and then enforces the destination and one-connection-try policy. OpenVPN can create a tunnel and affect routing, so use an isolated lab configuration.
 
 ### VNC
 

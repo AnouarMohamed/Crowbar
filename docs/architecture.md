@@ -56,11 +56,11 @@ The SSH mode invokes OpenSSH with password and keyboard-interactive authenticati
 
 ### RDP
 
-The RDP mode invokes FreeRDP in authentication-only mode. It uses the configured target, port, username, and password. Certificate verification remains enabled unless `--ignore-rdp-cert` is explicitly supplied. The code detects success from known success text in client output; it does not rely on a zero exit status alone.
+The RDP mode invokes FreeRDP in NLA-only authentication mode. It uses the configured target, port, username, and password. `/cert:deny` is enforced unless `--ignore-rdp-cert` is explicitly supplied. Only the explicit authentication-only success message counts as success; internal errors, access-privilege errors, and a zero exit status alone do not.
 
 ### OpenVPN
 
-The OpenVPN mode requires root privileges, rejects configuration files containing a `remote` directive, writes one username/password pair to a private temporary file, and launches OpenVPN with the target and port supplied separately. The temporary file is removed after the attempt. A line containing `Initialization Sequence Completed` is treated as success.
+The OpenVPN mode requires root privileges, rejects configuration files containing `remote` or nested `config` directives, and writes one username/password pair to a private temporary file. The profile is loaded first, then Crowbar enforces the target, noninteractive authentication failure, and one connection try. The temporary file is removed after the attempt. A line containing `Initialization Sequence Completed` is treated as success.
 
 ### VNC
 

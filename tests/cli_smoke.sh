@@ -27,10 +27,30 @@ export CROWBAR_CAPTURE_ARGS="$tmp_dir/client-args"
 
 grep -q ' SUCCESS RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/results.out"
 grep -q '^/p:private-test-secret$' "$tmp_dir/client-args"
+grep -q '^/sec:nla$' "$tmp_dir/client-args"
+grep -q '^/cert:deny$' "$tmp_dir/client-args"
 if grep -Fq 'private-test-secret' "$tmp_dir/attempts.log" "$tmp_dir/results.out"; then
     echo "password leaked into Crowbar output" >&2
     exit 1
 fi
+
+cat > "$tmp_dir/rdp-internal-error" <<'CLIENT'
+#!/bin/sh
+printf 'tlsv1 alert internal error\n'
+printf 'Authentication failure, check credentials.\n'
+exit 1
+CLIENT
+chmod 700 "$tmp_dir/rdp-internal-error"
+"$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c wrong-password \
+  --rdp-client "$tmp_dir/rdp-internal-error" -l "$tmp_dir/rdp-error-attempts.log" \
+  -o "$tmp_dir/rdp-error-results.out" -n 1 -t 2
+if grep -q ' SUCCESS RDP ' "$tmp_dir/rdp-error-results.out"; then
+    echo 'RDP internal error was misclassified as authentication success' >&2
+    exit 1
+fi
+
+grep -q 'Complete: 1 attempts, 0 successes, 0 execution errors' \
+  "$tmp_dir/rdp-error-results.out"
 
 cat > "$tmp_dir/ssh-ok" <<'CLIENT'
 #!/bin/sh

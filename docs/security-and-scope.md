@@ -24,8 +24,8 @@ Use synthetic credentials, restrict output directory permissions, and remove lab
 ## Authentication and trust behavior
 
 - SSH host keys use `StrictHostKeyChecking=accept-new` by default: an unseen key is recorded, while a changed key is rejected. `--strict-host-keys` requires an already trusted key.
-- RDP certificate validation is enabled by default. `--ignore-rdp-cert` disables that check and should be limited to isolated test systems.
-- OpenVPN configuration files containing a `remote` directive are rejected so the destination supplied to Crowbar remains explicit.
+- RDP requires NLA and uses `/cert:deny` by default. `--ignore-rdp-cert` switches to `/cert:ignore` and should be limited to isolated test systems.
+- OpenVPN configuration files containing `remote` or nested `config` directives are rejected so the destination supplied to Crowbar remains explicit. Enforced command-line options follow the profile and each job permits one connection try.
 
 ## Process and memory safeguards
 

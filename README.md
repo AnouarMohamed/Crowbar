@@ -72,7 +72,7 @@ The key path may be one private key or a directory. Crowbar recursively finds re
 ./build/crowbar -b rdp -s 127.0.0.1/32 -u lab-user -c 'lab-password'
 ```
 
-RDP certificate validation is enabled by default. `--ignore-rdp-cert` disables it and should be used only when the lab requires that behavior.
+RDP requires Network Level Authentication (NLA) and denies unverified certificates by default. `--ignore-rdp-cert` disables certificate verification and should be used only when the lab requires that behavior.
 
 ### OpenVPN
 
@@ -81,7 +81,7 @@ sudo ./build/crowbar -b openvpn -s 127.0.0.1/32 \
   -u lab-user -c 'lab-password' -m ./lab/client.conf
 ```
 
-Crowbar supplies the target and port to OpenVPN. Remove any `remote` directive from the provided configuration so the target remains explicit.
+Crowbar supplies and enforces the target and port after loading the OpenVPN profile. Remove `remote` and nested `config` directives so no alternate destination or override is hidden in another profile. Each queued attempt permits one OpenVPN connection try.
 
 ### VNC
 

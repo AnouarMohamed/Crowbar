@@ -670,16 +670,18 @@ std::vector<std::string> command_for(const Options& options, const Job& job,
             break;
         case Mode::Rdp:
             executable = options.rdp;
-            args = {"/v:" + job.target, "/port:" + std::to_string(port),
-                    "/u:" + job.username, "/p:" + job.password, "+auth-only"};
-            if (options.ignore_rdp_cert) args.insert(args.begin(), "/cert:ignore");
+            args = {options.ignore_rdp_cert ? "/cert:ignore" : "/cert:deny",
+                    "/v:" + job.target, "/port:" + std::to_string(port),
+                    "/u:" + job.username, "/p:" + job.password,
+                    "/sec:nla", "+auth-only"};
             break;
         case Mode::OpenVpn:
             executable = options.openvpn;
             temporary = std::make_unique<TemporaryCredentials>(job.username, job.password);
-            args = {"--remote", job.target, std::to_string(port), "--auth-user-pass",
-                    temporary->path(), "--tls-exit", "--connect-retry-max", "0",
-                    "--config", job.vpn_config.string(), "--auth-nocache"};
+            args = {"--config", job.vpn_config.string(),
+                    "--remote", job.target, std::to_string(port),
+                    "--auth-user-pass", temporary->path(), "--auth-nocache",
+                    "--auth-retry", "none", "--tls-exit", "--connect-retry-max", "1"};
             break;
         case Mode::VncKey:
             executable = options.vnc;
@@ -696,9 +698,7 @@ bool succeeded(const Job& job, const ProcessResult& process) {
             return contains(process.output, "Authenticated to ") ||
                    (!process.timed_out && process.exit_code == 0);
         case Mode::Rdp:
-            return contains(process.output, "Authentication only, exit status 0") ||
-                   contains(process.output, "insufficient access privileges") ||
-                   contains(process.output, "alert internal error");
+            return contains(process.output, "Authentication only, exit status 0");
         case Mode::OpenVpn:
             return contains(process.output, "Initialization Sequence Completed");
         case Mode::VncKey:
@@ -707,7 +707,7 @@ bool succeeded(const Job& job, const ProcessResult& process) {
     return false;
 }
 
-bool config_has_remote(const fs::path& path) {
+bool config_has_disallowed_directive(const fs::path& path) {
     std::ifstream input(path);
     if (!input) throw std::runtime_error("cannot open OpenVPN configuration: " + path.string());
     std::string line;
@@ -717,8 +717,10 @@ bool config_has_remote(const fs::path& path) {
         std::istringstream row(line.substr(first));
         std::string directive;
         row >> directive;
-        if (directive == "remote") return true;
+        // Nested profiles can hide additional remotes and change enforced options.
+        if (directive == "remote" || directive == "config") return true;
     }
+    if (input.bad()) throw std::runtime_error("could not read OpenVPN configuration: " + path.string());
     return false;
 }
 
@@ -839,8 +841,10 @@ int main_impl(int argc, char** argv) {
     if (options.mode == Mode::OpenVpn && geteuid() != 0) {
         throw std::runtime_error("OpenVPN mode requires root privileges for tunnel setup");
     }
-    if (options.mode == Mode::OpenVpn && config_has_remote(*options.vpn_config)) {
-        throw std::runtime_error("remove remote directives from the OpenVPN config; Crowbar supplies the target");
+    if (options.mode == Mode::OpenVpn && config_has_disallowed_directive(*options.vpn_config)) {
+        throw std::runtime_error(
+            "remove remote and nested config directives from the OpenVPN config; "
+            "Crowbar supplies and enforces the target");
     }
 
     auto targets = load_targets(options);
