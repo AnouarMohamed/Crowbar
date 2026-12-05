@@ -1,10 +1,7 @@
 #include "crowbar/core.hpp"
 
-#include <arpa/inet.h>
-
-#include <algorithm>
-#include <limits>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace crowbar {
@@ -17,22 +14,49 @@ std::string trim(const std::string& value) {
     return value.substr(first, last - first + 1);
 }
 
-std::uint32_t parse_ipv4(const std::string& value) {
-    in_addr address{};
-    if (inet_pton(AF_INET, value.c_str(), &address) != 1) {
-        throw std::invalid_argument("invalid IPv4 address: " + value);
+unsigned parse_bounded_decimal(std::string_view text, unsigned maximum,
+                               const std::string& error_message) {
+    if (text.empty()) throw std::invalid_argument(error_message);
+
+    unsigned value = 0;
+    for (const char character : text) {
+        if (character < '0' || character > '9') throw std::invalid_argument(error_message);
+        const unsigned digit = static_cast<unsigned>(character - '0');
+        if (value > maximum / 10 || (value == maximum / 10 && digit > maximum % 10)) {
+            throw std::invalid_argument(error_message);
+        }
+        value = value * 10 + digit;
     }
-    return ntohl(address.s_addr);
+    return value;
+}
+
+std::uint32_t parse_ipv4(const std::string& value) {
+    const std::string error_message = "invalid IPv4 address: " + value;
+    std::uint32_t address = 0;
+    std::size_t start = 0;
+    for (unsigned part = 0; part < 4; ++part) {
+        const std::size_t end = value.find('.', start);
+        if ((part < 3 && end == std::string::npos) ||
+            (part == 3 && end != std::string::npos)) {
+            throw std::invalid_argument(error_message);
+        }
+        const std::string_view token(value.data() + start,
+                                     end == std::string::npos ? value.size() - start : end - start);
+        const unsigned octet = parse_bounded_decimal(token, 255, error_message);
+        address |= static_cast<std::uint32_t>(octet) << (24 - part * 8);
+        if (end != std::string::npos) start = end + 1;
+    }
+    return address;
 }
 
 std::string format_ipv4(std::uint32_t value) {
-    in_addr address{};
-    address.s_addr = htonl(value);
-    char buffer[INET_ADDRSTRLEN]{};
-    if (inet_ntop(AF_INET, &address, buffer, sizeof(buffer)) == nullptr) {
-        throw std::runtime_error("could not format IPv4 address");
+    std::string result;
+    for (unsigned part = 0; part < 4; ++part) {
+        if (part != 0) result.push_back('.');
+        const unsigned octet = static_cast<unsigned>((value >> (24 - part * 8)) & 0xffU);
+        result += std::to_string(octet);
     }
-    return buffer;
+    return result;
 }
 
 std::vector<std::string> expand_span(std::uint32_t first, std::uint32_t last,
@@ -65,17 +89,8 @@ std::vector<std::string> expand_wildcard(const std::string& expression,
             values.reserve(256);
             for (unsigned i = 0; i <= 255; ++i) values.push_back(i);
         } else {
-            std::size_t consumed = 0;
-            unsigned value = 0;
-            try {
-                value = static_cast<unsigned>(std::stoul(token, &consumed));
-            } catch (...) {
-                throw std::invalid_argument("invalid wildcard target octet: " + token);
-            }
-            if (consumed != token.size() || value > 255) {
-                throw std::invalid_argument("invalid wildcard target octet: " + token);
-            }
-            values.push_back(value);
+            values.push_back(parse_bounded_decimal(
+                token, 255, "invalid wildcard target octet: " + token));
         }
         octets.push_back(std::move(values));
         if (end != std::string::npos) start = end + 1;
@@ -132,16 +147,8 @@ std::vector<std::string> expand_target(const std::string& raw_expression,
         }
         const std::uint32_t address = parse_ipv4(trim(expression.substr(0, slash)));
         const std::string mask_text = trim(expression.substr(slash + 1));
-        std::size_t consumed = 0;
-        unsigned prefix = 0;
-        try {
-            prefix = static_cast<unsigned>(std::stoul(mask_text, &consumed));
-        } catch (...) {
-            throw std::invalid_argument("invalid CIDR prefix: " + mask_text);
-        }
-        if (consumed != mask_text.size() || prefix > 32) {
-            throw std::invalid_argument("CIDR prefix must be between 0 and 32");
-        }
+        const unsigned prefix = parse_bounded_decimal(
+            mask_text, 32, "CIDR prefix must be between 0 and 32");
         const std::uint64_t count = std::uint64_t{1} << (32 - prefix);
         if (count > limit) throw std::length_error("target expression exceeds target limit");
         const std::uint32_t mask = prefix == 0 ? 0U : (0xffffffffU << (32 - prefix));
