@@ -115,31 +115,96 @@ std::string timestamp() {
     return output.str();
 }
 
+int open_output_file(const std::string& path) {
+    int fd;
+    do {
+        fd = open(path.c_str(),
+                  O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
+                  S_IRUSR | S_IWUSR);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) {
+        throw std::runtime_error("cannot securely open output file " + path + ": " +
+                                 std::strerror(errno));
+    }
+
+    struct stat metadata {};
+    if (fstat(fd, &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
+        close(fd);
+        throw std::runtime_error("output path is not a regular file: " + path);
+    }
+    if (fchmod(fd, S_IRUSR | S_IWUSR) != 0) {
+        close(fd);
+        throw std::runtime_error("cannot restrict output file permissions: " + path);
+    }
+    const int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) != 0) {
+        close(fd);
+        throw std::runtime_error("cannot configure output file: " + path);
+    }
+    return fd;
+}
+
+void write_all(int fd, const std::string& contents) {
+    std::size_t written = 0;
+    while (written < contents.size()) {
+        const ssize_t count = ::write(fd, contents.data() + written, contents.size() - written);
+        if (count > 0) {
+            written += static_cast<std::size_t>(count);
+        } else if (count < 0 && errno == EINTR) {
+            continue;
+        } else {
+            throw std::runtime_error("could not write Crowbar output file");
+        }
+    }
+}
+
 class Logger {
 public:
     Logger(const std::string& log_path, const std::string& output_path)
-        : log_(log_path, std::ios::app), output_(output_path, std::ios::app) {
-        if (!log_) throw std::runtime_error("cannot open log file: " + log_path);
-        if (!output_) throw std::runtime_error("cannot open output file: " + output_path);
+        : log_fd_(open_output_file(log_path)) {
+        try {
+            output_fd_ = open_output_file(output_path);
+            struct stat log_metadata {};
+            struct stat output_metadata {};
+            if (fstat(log_fd_, &log_metadata) != 0 ||
+                fstat(output_fd_, &output_metadata) != 0) {
+                throw std::runtime_error("cannot inspect Crowbar output files");
+            }
+            if (log_metadata.st_dev == output_metadata.st_dev &&
+                log_metadata.st_ino == output_metadata.st_ino) {
+                throw std::invalid_argument("log and output paths must identify different files");
+            }
+        } catch (...) {
+            if (output_fd_ >= 0) close(output_fd_);
+            close(log_fd_);
+            throw;
+        }
     }
 
-    void attempt(const std::string& message) { write(log_, message, false); }
-    void result(const std::string& message) { write(output_, message, true); }
+    ~Logger() {
+        close(output_fd_);
+        close(log_fd_);
+    }
+
+    Logger(const Logger&) = delete;
+    Logger& operator=(const Logger&) = delete;
+
+    void attempt(const std::string& message) { write(log_fd_, message, false); }
+    void result(const std::string& message) { write(output_fd_, message, true); }
     void status(const std::string& message, bool to_console = true) {
-        write(output_, message, to_console);
+        write(output_fd_, message, to_console);
     }
 
 private:
-    void write(std::ofstream& stream, const std::string& message, bool to_console) {
+    void write(int fd, const std::string& message, bool to_console) {
         std::lock_guard<std::mutex> lock(mutex_);
-        const std::string line = timestamp() + " " + message;
-        stream << line << '\n';
-        stream.flush();
-        if (to_console) std::cout << line << std::endl;
+        const std::string line = timestamp() + " " + message + "\n";
+        write_all(fd, line);
+        if (to_console) std::cout << line << std::flush;
     }
 
-    std::ofstream log_;
-    std::ofstream output_;
+    int log_fd_ = -1;
+    int output_fd_ = -1;
     std::mutex mutex_;
 };
 
@@ -813,7 +878,11 @@ std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logg
                     ++attempted;
                 } catch (const std::exception& error) {
                     ++errors;
-                    logger.status("ERROR " + job_label(job) + ": " + error.what(), !options.quiet);
+                    try {
+                        logger.status("ERROR " + job_label(job) + ": " + error.what(), !options.quiet);
+                    } catch (const std::exception& logging_error) {
+                        std::cerr << "crowbar: " << logging_error.what() << '\n';
+                    }
                     ++attempted;
                 }
             }

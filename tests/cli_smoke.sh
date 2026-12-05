@@ -37,6 +37,11 @@ if grep -Fq 'private-test-secret' "$tmp_dir/attempts.log" "$tmp_dir/results.out"
     echo "password leaked into Crowbar output" >&2
     exit 1
 fi
+if [ "$(stat -c '%a' "$tmp_dir/attempts.log")" != '600' ] || \
+   [ "$(stat -c '%a' "$tmp_dir/results.out")" != '600' ]; then
+    echo 'Crowbar output files are not owner-only' >&2
+    exit 1
+fi
 
 cat > "$tmp_dir/rdp-internal-error" <<'CLIENT'
 #!/bin/sh
@@ -104,5 +109,16 @@ grep -q ' ERROR RDP 127\.0\.0\.1 user=test-user: could not start ' \
   "$tmp_dir/missing-results.out"
 grep -q 'Complete: 1 attempts, 0 successes, 1 execution errors' \
   "$tmp_dir/missing-results.out"
+
+: > "$tmp_dir/symlink-target"
+ln -s "$tmp_dir/symlink-target" "$tmp_dir/symlink.log"
+symlink_status=0
+"$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
+  --rdp-client "$tmp_dir/rdp-ok" -l "$tmp_dir/symlink.log" \
+  -o "$tmp_dir/symlink-results.out" -n 1 -t 1 || symlink_status=$?
+if [ "$symlink_status" -ne 2 ]; then
+    echo 'Crowbar did not reject a symbolic-link output path' >&2
+    exit 1
+fi
 
 echo "CLI smoke tests passed"

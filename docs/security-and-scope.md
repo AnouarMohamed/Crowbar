@@ -17,7 +17,7 @@ Crowbar does not write supplied passwords into its own log or result files. It s
 - RDP passes the password as a client argument. On Linux, process arguments may be visible to other local processes with sufficient permissions.
 - OpenVPN writes the username and password to a temporary file with owner-only read/write permissions. Crowbar unlinks the file after the client attempt. Unlinking is not secure erasure; filesystem snapshots or process failures may leave recoverable data.
 - SSH and VNC receive private-key/password-file paths as arguments. Protect those files and their parent directories.
-- Result files contain targets, usernames, key paths, and successful result details. They are appended to the current directory by default.
+- Result files contain targets, usernames, key paths, and successful result details. They are appended to the current directory by default. Crowbar rejects symbolic links and non-regular outputs and enforces owner-only `0600` permissions.
 
 Use synthetic credentials, restrict output directory permissions, and remove lab artifacts after testing.
 

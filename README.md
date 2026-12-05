@@ -120,7 +120,7 @@ The default worker count is 5, the default client timeout is 15 seconds, and the
 
 ## Output and secrets
 
-Crowbar appends attempt descriptions to `crowbar.log` and statuses and successful results to `crowbar.out` in the current directory. Passwords are not written to these files. RDP still receives its password as a process argument, which may be visible to other local processes with sufficient permissions. OpenVPN receives credentials through a temporary file created with mode `0600`; Crowbar removes it when the attempt completes. The operating system or a process crash may affect cleanup.
+Crowbar appends attempt descriptions to `crowbar.log` and statuses and successful results to `crowbar.out` in the current directory. Both must be regular files rather than symbolic links and are restricted to owner read/write permissions (`0600`). Passwords are not written to these files. RDP still receives its password as a process argument, which may be visible to other local processes with sufficient permissions. OpenVPN receives credentials through a temporary file created with mode `0600`; Crowbar removes it when the attempt completes. The operating system or a process crash may affect cleanup.
 
 Treat output files as sensitive because they contain targets, usernames, key paths, and successful results. Use synthetic lab credentials and protect the output directory.
 
