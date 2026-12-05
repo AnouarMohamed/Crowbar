@@ -42,6 +42,32 @@ namespace {
 constexpr std::size_t kMaxAttempts = 200000;
 constexpr std::size_t kMaxCapturedOutput = 1024 * 1024;
 
+volatile sig_atomic_t g_cancellation_signal = 0;
+struct OperationCancelled {};
+
+void handle_cancellation_signal(int signal_number) {
+    g_cancellation_signal = signal_number;
+}
+
+bool cancellation_requested() {
+    return g_cancellation_signal != 0;
+}
+
+int cancellation_exit_status() {
+    return 128 + (g_cancellation_signal == 0 ? SIGINT : g_cancellation_signal);
+}
+
+void install_signal_handlers() {
+    struct sigaction action {};
+    action.sa_handler = handle_cancellation_signal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    if (sigaction(SIGINT, &action, nullptr) != 0 ||
+        sigaction(SIGTERM, &action, nullptr) != 0) {
+        throw std::runtime_error("could not install cancellation signal handlers");
+    }
+}
+
 enum class Mode { OpenVpn, Rdp, SshKey, VncKey };
 
 struct Options {
@@ -85,6 +111,13 @@ struct ProcessResult {
     int exit_code = -1;
     bool timed_out = false;
     std::string output;
+};
+
+struct RunSummary {
+    std::size_t attempted = 0;
+    std::size_t successes = 0;
+    std::size_t errors = 0;
+    std::size_t cancelled = 0;
 };
 
 void terminate_process_group(pid_t child, int& status);
@@ -608,6 +641,11 @@ ProcessResult run_process(const std::string& executable,
     std::array<char, 4096> buffer{};
 
     while (!child_done || !pipe_done) {
+        if (cancellation_requested()) {
+            terminate_process_group(child, status);
+            close(pipe_fds[0]);
+            throw OperationCancelled{};
+        }
         pollfd descriptor{pipe_fds[0], static_cast<short>(POLLIN | POLLHUP), 0};
         poll(&descriptor, 1, 50);
         if (descriptor.revents & (POLLIN | POLLHUP)) {
@@ -850,12 +888,13 @@ bool run_job(const Options& options, const Job& job, Logger& logger) {
     return success;
 }
 
-std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logger) {
+RunSummary run_jobs(const Options& options, std::vector<Job> jobs, Logger& logger) {
     std::deque<Job> queue(jobs.begin(), jobs.end());
     std::mutex queue_mutex;
     std::atomic<std::size_t> attempted{0};
     std::atomic<std::size_t> successes{0};
     std::atomic<std::size_t> errors{0};
+    std::atomic<std::size_t> cancelled{0};
     const std::size_t worker_count = std::min<std::size_t>(options.threads, queue.size());
 
     if (!options.quiet) {
@@ -865,7 +904,7 @@ std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logg
     workers.reserve(worker_count);
     for (std::size_t i = 0; i < worker_count; ++i) {
         workers.emplace_back([&] {
-            while (true) {
+            while (!cancellation_requested()) {
                 Job job;
                 {
                     std::lock_guard<std::mutex> lock(queue_mutex);
@@ -876,6 +915,14 @@ std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logg
                 try {
                     if (run_job(options, job, logger)) ++successes;
                     ++attempted;
+                } catch (const OperationCancelled&) {
+                    ++attempted;
+                    ++cancelled;
+                    try {
+                        logger.status("CANCELLED " + job_label(job), !options.quiet);
+                    } catch (const std::exception& logging_error) {
+                        std::cerr << "crowbar: " << logging_error.what() << '\n';
+                    }
                 } catch (const std::exception& error) {
                     ++errors;
                     try {
@@ -890,11 +937,14 @@ std::size_t run_jobs(const Options& options, std::vector<Job> jobs, Logger& logg
     }
     for (auto& worker : workers) worker.join();
 
-    const std::string summary = "Complete: " + std::to_string(attempted.load()) + " attempts, " +
-                                std::to_string(successes.load()) + " successes, " +
-                                std::to_string(errors.load()) + " execution errors";
+    std::string summary = "Complete: " + std::to_string(attempted.load()) + " attempts, " +
+                          std::to_string(successes.load()) + " successes, " +
+                          std::to_string(errors.load()) + " execution errors";
+    if (cancelled.load() != 0) {
+        summary += ", " + std::to_string(cancelled.load()) + " cancelled";
+    }
     logger.status(summary);
-    return errors.load();
+    return RunSummary{attempted.load(), successes.load(), errors.load(), cancelled.load()};
 }
 
 int main_impl(int argc, char** argv) {
@@ -928,15 +978,20 @@ int main_impl(int argc, char** argv) {
     }
 
     auto jobs = build_jobs(options, targets);
-    const auto execution_errors = run_jobs(options, std::move(jobs), logger);
-    return execution_errors == 0 ? 0 : 1;
+    const auto summary = run_jobs(options, std::move(jobs), logger);
+    if (cancellation_requested()) return cancellation_exit_status();
+    return summary.errors == 0 ? 0 : 1;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        install_signal_handlers();
         return main_impl(argc, argv);
+    } catch (const OperationCancelled&) {
+        std::cerr << "crowbar: cancelled by signal " << g_cancellation_signal << '\n';
+        return cancellation_exit_status();
     } catch (const std::exception& error) {
         std::cerr << "crowbar: " << error.what() << '\n';
         return 2;

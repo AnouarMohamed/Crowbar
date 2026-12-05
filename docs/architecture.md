@@ -44,7 +44,7 @@ The code validates IPv4 addresses and prefix lengths. It caps one or more combin
 
 ## Process execution
 
-Crowbar uses `posix_spawnp`; it does not invoke a shell. This keeps option values and paths as individual arguments. Child stdin is `/dev/null`, and an atomic close-on-exec pipe merges stdout and stderr without leaking descriptors to concurrent spawns. The parent polls the pipe and child process, captures at most 1 MiB of output, and kills the child process group at timeout. OpenVPN and VNC clients are also stopped promptly after their explicit success message to avoid leaving a tunnel or desktop session active.
+Crowbar uses `posix_spawnp`; it does not invoke a shell. This keeps option values and paths as individual arguments. Child stdin is `/dev/null`, and an atomic close-on-exec pipe merges stdout and stderr without leaking descriptors to concurrent spawns. The parent polls the pipe and child process, captures at most 1 MiB of output, and kills the child process group at timeout. OpenVPN and VNC clients are also stopped promptly after their explicit success message to avoid leaving a tunnel or desktop session active. `SIGINT` and `SIGTERM` request coordinated cancellation: workers stop dequeuing, active process groups are terminated and reaped, and the CLI returns the corresponding signal-based status.
 
 Client output is used for result classification in RDP, OpenVPN, and VNC modes. OpenSSH uses its exit status. Because client output can change between versions or locales, text-based classifications may require updates when clients change.
 

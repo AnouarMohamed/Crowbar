@@ -3,7 +3,18 @@ set -euo pipefail
 
 crowbar_bin="$1"
 tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
+cancel_parent_pid=''
+cancel_client_pid=''
+cleanup() {
+    if [ -n "$cancel_parent_pid" ]; then
+        kill -KILL "$cancel_parent_pid" 2>/dev/null || true
+    fi
+    if [ -n "$cancel_client_pid" ]; then
+        kill -KILL -- "-$cancel_client_pid" 2>/dev/null || true
+    fi
+    rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
 
 cat > "$tmp_dir/rdp-ok" <<'CLIENT'
 #!/bin/sh
@@ -120,5 +131,50 @@ if [ "$symlink_status" -ne 2 ]; then
     echo 'Crowbar did not reject a symbolic-link output path' >&2
     exit 1
 fi
+
+cat > "$tmp_dir/rdp-cancel" <<'CLIENT'
+#!/bin/sh
+printf '%s\n' "$$" > "$CROWBAR_CANCEL_PID_FILE"
+exec sleep 30
+CLIENT
+chmod 700 "$tmp_dir/rdp-cancel"
+export CROWBAR_CANCEL_PID_FILE="$tmp_dir/cancel-client.pid"
+"$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
+  --rdp-client "$tmp_dir/rdp-cancel" -l "$tmp_dir/cancel-attempts.log" \
+  -o "$tmp_dir/cancel-results.out" -n 1 -t 30 -q &
+cancel_parent_pid=$!
+for _ in {1..100}; do
+    if [ -s "$CROWBAR_CANCEL_PID_FILE" ]; then
+        break
+    fi
+    if ! kill -0 "$cancel_parent_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.02
+done
+if [ ! -s "$CROWBAR_CANCEL_PID_FILE" ]; then
+    echo 'cancellation test client did not start' >&2
+    exit 1
+fi
+cancel_client_pid="$(cat "$CROWBAR_CANCEL_PID_FILE")"
+kill -INT "$cancel_parent_pid"
+cancel_status=0
+wait "$cancel_parent_pid" || cancel_status=$?
+cancel_parent_pid=''
+if [ "$cancel_status" -ne 130 ]; then
+    echo "SIGINT returned $cancel_status instead of 130" >&2
+    exit 1
+fi
+if kill -0 "$cancel_client_pid" 2>/dev/null; then
+    echo 'client survived Crowbar cancellation' >&2
+    exit 1
+fi
+cancel_client_pid=''
+grep -q ' CANCELLED RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/cancel-results.out"
+grep -q '1 execution errors' "$tmp_dir/cancel-results.out" && {
+    echo 'cancellation was counted as an execution error' >&2
+    exit 1
+}
+grep -q '1 cancelled$' "$tmp_dir/cancel-results.out"
 
 echo "CLI smoke tests passed"

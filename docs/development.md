@@ -19,7 +19,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, overflow rejection, and expansion limits. Engine tests cover common validation, cancellation, structured outcomes, backend metadata, and the rule that native scaffolds cannot simulate success. The CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, noninteractive child stdin, process timeouts, execution-error exit statuses, owner-only output permissions, and symbolic-link rejection; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
+The current CTest suite covers target parsing and validation: address, CIDR, range, wildcard, deduplication, invalid values, overflow rejection, and expansion limits. Engine tests cover common validation, cancellation, structured outcomes, backend metadata, and the rule that native scaffolds cannot simulate success. The CLI smoke test uses fake local clients to exercise argument passing, output classification, Nmap parsing, secret redaction from Crowbar's files, noninteractive child stdin, process timeouts, execution-error exit statuses, owner-only output permissions, symbolic-link rejection, and signal-driven process-group cleanup; it does not connect to a service. OpenVPN's root-only execution path is not covered by that smoke test. Protocol modes still need their corresponding real clients and an isolated service for end-to-end validation.
 
 ## Install
 

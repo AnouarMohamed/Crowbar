@@ -144,7 +144,7 @@ The maximum expansion is 65,536 unique IPv4 addresses. CIDR expansion includes a
 
 ## Exit status and result files
 
-Crowbar returns `0` after a completed run with no execution errors, `1` when one or more jobs could not be executed, and `2` for argument, configuration, discovery, or other startup failures. Authentication rejection alone does not produce an execution-error exit status.
+Crowbar returns `0` after a completed run with no execution errors, `1` when one or more jobs could not be executed, and `2` for argument, configuration, discovery, or other startup failures. Authentication rejection alone does not produce an execution-error exit status. Cancellation returns `130` for `SIGINT` or `143` for `SIGTERM`; active clients are terminated and queued work is not started.
 
 Crowbar appends to both files. Outputs must be regular files, symbolic links are rejected, and permissions are restricted to owner read/write (`0600`). The attempt log records mode, target, username where applicable, and key path where applicable. The output file records successes, optional verbose failures, execution errors, and the final summary. Passwords are not included. Protect these files because target names, usernames, key paths, and successful results may still be sensitive.
 
