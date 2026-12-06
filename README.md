@@ -1,24 +1,27 @@
 # Crowbar
 
-**Crowbar is a standalone, full-fledged offensive-security credential attack platform for authorized penetration testing.** It provides native, in-process SSH and RDP attack engines alongside process-backed OpenVPN, SSH, RDP, and VNC compatibility modes. Crowbar is an independent tool, not a Hydra frontend and not merely an external-client orchestrator.
+Crowbar is an offensive security tool for authorized penetration testing. It checks passwords, private keys, and VNC password files against network services and records which credentials are accepted. It does not recover passwords from hashes or decrypt captured traffic.
 
-Crowbar submits candidate credentials, keys, and password files to scoped targets and records structured authentication outcomes. It does not recover passwords from hashes or decrypt captured traffic.
+## What it does
 
-![Crowbar architecture](images/crowbar-architecture.svg)
+- Tests SSH passwords and private keys with libssh or OpenSSH.
+- Tests RDP credentials with NLA using native FreeRDP or its process client.
+- Tests OpenVPN credentials through OpenVPN 2.
+- Tests VNC password files through a VNC viewer.
+- Expands IPv4 targets, optionally discovers services with Nmap, and runs bounded parallel attempts.
+- Applies timeouts and cancellation, verifies SSH host keys and RDP certificates, and writes results without passwords.
 
-## Current capabilities
+```mermaid
+flowchart LR
+    A[Targets and candidate credentials] --> B[Crowbar]
+    B --> C[SSH: libssh or OpenSSH]
+    B --> D[RDP: native FreeRDP or process]
+    B --> E[OpenVPN 2: process]
+    B --> F[VNC viewer: process]
+    B --> G[Results without passwords]
+```
 
-| Module | Native engine | Process backend | Authentication behavior |
-| --- | --- | --- | --- |
-| SSH password | libssh | — | Password and keyboard-interactive API support, explicit host-key policy |
-| SSH private key | libssh | OpenSSH | Explicit candidate key, no agent/default-identity fallback in native mode |
-| RDP | FreeRDP | FreeRDP | NLA-only, domain support in native mode, numeric native result classification |
-| OpenVPN | Planned; currently an unavailable scaffold | OpenVPN 2 | Username/password attempts with target enforcement and one connection try |
-| VNC | — | TigerVNC-style viewer | One VNC password file per target |
-
-Shared capabilities include IPv4/CIDR/range/wildcard target expansion, target files, optional Nmap discovery, bounded worker concurrency, per-attempt deadlines, campaign cancellation, non-secret candidate references, and owner-only output files.
-
-**Platform status:** the full CLI currently requires POSIX/Linux. Core and native-engine libraries also build on Windows, but a completed Windows-native CLI has not been released. Native OpenVPN and native VNC are not operational. See the [capability and verification matrix](docs/capabilities.md) before interpreting results.
+The full CLI currently requires POSIX/Linux. The core and native-engine libraries also build on Windows, but the full Windows CLI is not complete. Native OpenVPN and native VNC are not available. See the [capability and verification matrix](docs/capabilities.md) for current coverage.
 
 ## Requirements
 

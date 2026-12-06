@@ -14,7 +14,6 @@ Crowbar is a standalone offensive-security credential attack platform. Its archi
 | `src/engines/` | Operational libssh/FreeRDP adapters, OpenVPN scaffold, and backend registry |
 | `src/main.cpp` | CLI validation, job planning, worker pool, backend dispatch, process management, and secure logging |
 | `tests/` | Unit tests, fake-client CLI tests, and isolated native protocol tests |
-| `images/` | Current architecture illustration, not legacy CLI screenshots |
 
 ## Runtime flow
 

@@ -1,6 +1,6 @@
 # Usage
 
-Crowbar is a standalone, full-fledged offensive-security credential attack platform for authorized penetration testing. It submits candidate passwords, keys, and password files through native engines or process backends and reports structured authentication outcomes. See the [capability and verification matrix](capabilities.md) for current coverage. I use it only on systems I own or have explicit permission to assess; for coursework and demonstrations, I use loopback or isolated virtual machines with synthetic credentials.
+Crowbar is an offensive security tool for authorized penetration testing. It submits candidate passwords, keys, and password files through native engines or process backends and reports structured authentication outcomes. See the [capability and verification matrix](capabilities.md) for current coverage. I use it only on systems I own or have explicit permission to assess; for coursework and demonstrations, I use loopback or isolated virtual machines with synthetic credentials.
 
 ## Build and launch
 

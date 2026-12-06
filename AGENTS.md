@@ -22,4 +22,4 @@
 - `crowbar.log` and `crowbar.out` append in the current directory by default. Tests should redirect them with `-l` and `-o` into a temporary directory.
 - Legacy CTest suites use local fake clients and require neither network services nor root. When libssh, `sshd`, `ssh-keygen`, and Python are available, `native_ssh_smoke` starts an isolated unprivileged loopback-only SSH server with generated keys; it never uses system SSH configuration or the user's known-hosts file. Keep tests deterministic and isolated.
 - The OpenVPN runtime path requires root and is not covered by the smoke suite. Do not run it as a routine build verification step.
-- Legacy Python screenshots were removed. Keep `images/crowbar-architecture.svg` aligned with the current native/process backend matrix; do not restore plaintext-password imagery.
+- Documentation diagrams use Mermaid in Markdown; do not add PNG/JPEG/SVG screenshots or plaintext-password imagery.

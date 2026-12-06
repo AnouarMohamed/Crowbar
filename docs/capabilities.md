@@ -4,7 +4,7 @@ This is the authoritative summary of what Crowbar currently implements and what 
 
 ## Product identity
 
-Crowbar is a standalone, full-fledged offensive-security credential attack platform for authorized engagements. Its native SSH and RDP engines operate in process, while process backends provide compatibility and additional protocol coverage. Crowbar does not require Hydra or another cracking framework.
+Crowbar is an offensive security tool for testing credentials against network services during authorized engagements. Its native SSH and RDP engines operate in process, while process backends provide compatibility and additional protocol coverage. Crowbar does not require Hydra or another cracking framework.
 
 ## Backends
 
