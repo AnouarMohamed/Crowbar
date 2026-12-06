@@ -5,6 +5,7 @@ probe="$1"
 sshd_bin="$2"
 ssh_keygen="$3"
 python3="$4"
+crowbar_bin="${5:-}"
 tmp_dir="$(mktemp -d)"
 sshd_pid=''
 cleanup() {
@@ -101,5 +102,20 @@ expect_outcome authentication_rejected 127.0.0.1 "$port" "$user" "$known_hosts" 
 : > "$tmp_dir/empty-known-hosts"
 expect_outcome host_key_rejected 127.0.0.1 "$port" "$user" \
   "$tmp_dir/empty-known-hosts" strict key "$tmp_dir/accepted-key"
+
+if [ -n "$crowbar_bin" ]; then
+    "$crowbar_bin" -b sshkey --backend native --strict-host-keys --known-hosts "$known_hosts" \
+      -s 127.0.0.1/32 -p "$port" -u "$user" -k "$tmp_dir/accepted-key" \
+      -l "$tmp_dir/native-cli-key.log" -o "$tmp_dir/native-cli-key.out" -n 1 -t 4
+    grep -Fq "SUCCESS SSH 127.0.0.1 user=$user key=$tmp_dir/accepted-key" \
+      "$tmp_dir/native-cli-key.out"
+
+    "$crowbar_bin" -b ssh --backend native --strict-host-keys --known-hosts "$known_hosts" \
+      -s 127.0.0.1/32 -p "$port" -u "$user" -c synthetic-not-a-real-password \
+      -l "$tmp_dir/native-cli-password.log" -o "$tmp_dir/native-cli-password.out" \
+      -n 1 -t 4 -v
+    grep -Fq "AUTHENTICATION_REJECTED SSH 127.0.0.1 user=$user candidate=password#1" \
+      "$tmp_dir/native-cli-password.out"
+fi
 
 echo 'Native SSH smoke tests passed'

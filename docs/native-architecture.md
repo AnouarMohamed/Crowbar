@@ -2,7 +2,7 @@
 
 ## Current status
 
-Crowbar is migrating from process-only authentication drivers to native, library-backed engines. The shared C++20 API is present. The libssh adapter is operational with libssh 0.11.5+, and the FreeRDP adapter is operational with FreeRDP 3.20.1+ (3.34.1 used for the pinned fetched build). They are exercised through the public engine API; **neither is selectable in the main CLI yet**. OpenVPN remains an explicit `BackendState::Scaffold` and returns `Outcome::BackendUnavailable`. SSH has real loopback authentication tests; RDP has numeric classification and loopback transport tests, while real NLA success requires an isolated Windows Server fixture.
+Crowbar is migrating from process-only authentication drivers to native, library-backed engines. The shared C++20 API is present. The libssh adapter is operational with libssh 0.11.5+, and the FreeRDP adapter is operational with FreeRDP 3.20.1+ (3.34.1 used for the pinned fetched build). They are exercised through the public engine API and can be selected with `--backend native` for SSH and RDP attempts. OpenVPN remains an explicit `BackendState::Scaffold` and returns `Outcome::BackendUnavailable`. SSH has real loopback authentication tests; RDP has numeric classification and loopback transport tests, while real NLA success requires an isolated Windows Server fixture.
 
 The existing process-driven CLI remains the operational backend on POSIX. Portable core/engine libraries can be built on Windows with `CROWBAR_BUILD_LEGACY_CLI=OFF`; this is build portability, not a completed Windows CLI release.
 

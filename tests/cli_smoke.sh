@@ -40,7 +40,7 @@ export CROWBAR_CAPTURE_ARGS="$tmp_dir/client-args"
   --rdp-client "$tmp_dir/rdp-ok" -l "$tmp_dir/attempts.log" \
   -o "$tmp_dir/results.out" -n 2 -t 2
 
-grep -q ' SUCCESS RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/results.out"
+grep -q ' SUCCESS RDP 127\.0\.0\.1 user=test-user candidate=password#1$' "$tmp_dir/results.out"
 grep -q '^/p:private-test-secret$' "$tmp_dir/client-args"
 grep -q '^/sec:nla$' "$tmp_dir/client-args"
 grep -q '^/cert:deny$' "$tmp_dir/client-args"
@@ -108,7 +108,7 @@ chmod 700 "$tmp_dir/rdp-slow"
 "$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
   --rdp-client "$tmp_dir/rdp-slow" -l "$tmp_dir/slow-attempts.log" \
   -o "$tmp_dir/slow-results.out" -n 1 -t 1 -v
-grep -q ' TIMEOUT RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/slow-results.out"
+grep -q ' TIMEOUT RDP 127\.0\.0\.1 user=test-user candidate=password#1$' "$tmp_dir/slow-results.out"
 
 if "$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
   --rdp-client "$tmp_dir/does-not-exist" -l "$tmp_dir/missing-attempts.log" \
@@ -116,7 +116,7 @@ if "$crowbar_bin" -b rdp -s 127.0.0.1/32 -u test-user -c test-password \
     echo 'client launch failure returned a zero exit status' >&2
     exit 1
 fi
-grep -q ' ERROR RDP 127\.0\.0\.1 user=test-user: could not start ' \
+grep -q ' ERROR RDP 127\.0\.0\.1 user=test-user candidate=password#1: could not start ' \
   "$tmp_dir/missing-results.out"
 grep -q 'Complete: 1 attempts, 0 successes, 1 execution errors' \
   "$tmp_dir/missing-results.out"
@@ -170,7 +170,7 @@ if kill -0 "$cancel_client_pid" 2>/dev/null; then
     exit 1
 fi
 cancel_client_pid=''
-grep -q ' CANCELLED RDP 127\.0\.0\.1 user=test-user$' "$tmp_dir/cancel-results.out"
+grep -q ' CANCELLED RDP 127\.0\.0\.1 user=test-user candidate=password#1$' "$tmp_dir/cancel-results.out"
 grep -q '1 execution errors' "$tmp_dir/cancel-results.out" && {
     echo 'cancellation was counted as an execution error' >&2
     exit 1

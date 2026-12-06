@@ -14,7 +14,7 @@ I use Crowbar as a specialized penetration-testing companion to broad tools such
 | `include/crowbar/core.hpp` | Public declarations for IPv4 target expansion. |
 | `src/core.cpp` | Portable IPv4 parsing, CIDR/range/wildcard expansion, deduplication, and expansion limits. |
 | `include/crowbar/engine.hpp` | Shared authentication attempts, structured outcomes, cancellation, and backend metadata. |
-| `src/engines/` | Operational libssh/FreeRDP adapters, OpenVPN scaffold, and backend registry. Native engines are not yet selected by the main CLI. |
+| `src/engines/` | Operational libssh/FreeRDP adapters, OpenVPN scaffold, and backend registry. Native engines are selected with `--backend native`; OpenVPN is not yet operational. |
 | `src/main.cpp` | CLI parsing, validation, job planning, process management, worker threads, logging, and service modes. |
 | `tests/core_tests.cpp` | Unit tests for target expansion and validation. |
 | `tests/engine_tests.cpp` | Network-free tests for validation, outcomes, cancellation, and backend state. |
@@ -28,8 +28,8 @@ I use Crowbar as a specialized penetration-testing companion to broad tools such
 4. If discovery is enabled, Nmap scans the expanded targets in batches of 128 and Crowbar retains addresses with the selected port open.
 5. `build_jobs()` creates the per-target brute-force plan from the supplied usernames, passwords, and key files. It rejects plans larger than 200,000 attempts.
 6. `run_jobs()` places jobs in a shared queue and starts up to the configured number of workers.
-7. Each worker builds an argument vector, launches the selected external client using `posix_spawnp`, captures combined stdout/stderr, and enforces a timeout.
-8. Mode-specific logic determines success. Crowbar logs an attempt without the password and writes successful results without passwords.
+7. Each worker either builds an argument vector and launches the selected process client, or invokes the selected native engine with a campaign stop token. Process output is captured with a timeout; native engines enforce their own deadlines and cancellation APIs.
+8. Mode-specific logic determines success. Crowbar logs attempts and candidate references without passwords and writes successful results without passwords.
 
 ## Target expansion
 

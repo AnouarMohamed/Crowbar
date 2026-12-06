@@ -153,7 +153,7 @@ if(CROWBAR_BUILD_LEGACY_CLI)
     endif()
     find_package(Threads REQUIRED)
     add_executable(crowbar src/main.cpp)
-    target_link_libraries(crowbar PRIVATE crowbar_core Threads::Threads)
+    target_link_libraries(crowbar PRIVATE crowbar_core crowbar_engines Threads::Threads)
     crowbar_enable_warnings(crowbar)
 endif()
 
@@ -180,13 +180,18 @@ if(BUILD_TESTING)
             find_program(CROWBAR_PYTHON3_EXECUTABLE python3)
             if(CROWBAR_BASH_EXECUTABLE AND CROWBAR_SSHD_EXECUTABLE AND
                CROWBAR_SSH_KEYGEN_EXECUTABLE AND CROWBAR_PYTHON3_EXECUTABLE)
+                set(CROWBAR_NATIVE_CLI_ARGUMENT "")
+                if(CROWBAR_BUILD_LEGACY_CLI)
+                    set(CROWBAR_NATIVE_CLI_ARGUMENT $<TARGET_FILE:crowbar>)
+                endif()
                 add_test(NAME native_ssh_smoke
                     COMMAND ${CROWBAR_BASH_EXECUTABLE}
                             ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_ssh_smoke.sh
                             $<TARGET_FILE:crowbar_native_ssh_probe>
                             ${CROWBAR_SSHD_EXECUTABLE}
                             ${CROWBAR_SSH_KEYGEN_EXECUTABLE}
-                            ${CROWBAR_PYTHON3_EXECUTABLE})
+                            ${CROWBAR_PYTHON3_EXECUTABLE}
+                            ${CROWBAR_NATIVE_CLI_ARGUMENT})
                 set_tests_properties(native_ssh_smoke PROPERTIES TIMEOUT 30)
             endif()
         endif()
@@ -206,6 +211,7 @@ if(BUILD_TESTING)
         add_test(NAME cli_smoke
             COMMAND ${BASH_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.sh
                     $<TARGET_FILE:crowbar>)
+        set_tests_properties(cli_smoke PROPERTIES TIMEOUT 30)
     endif()
 endif()
 

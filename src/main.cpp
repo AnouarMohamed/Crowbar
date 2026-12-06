@@ -1,4 +1,5 @@
 #include "crowbar/core.hpp"
+#include "crowbar/native_engines.hpp"
 
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -68,15 +69,19 @@ void install_signal_handlers() {
     }
 }
 
-enum class Mode { OpenVpn, Rdp, SshKey, VncKey };
+enum class Mode { OpenVpn, Rdp, Ssh, SshKey, VncKey };
+enum class Backend { Process, Native };
 
 struct Options {
     Mode mode{};
     bool mode_set = false;
+    Backend backend = Backend::Process;
+    bool backend_set = false;
     std::vector<std::string> target_expressions;
     std::optional<fs::path> target_file;
     std::optional<std::string> username;
     std::optional<fs::path> username_file;
+    std::string domain;
     std::optional<std::string> password;
     std::optional<fs::path> password_file;
     std::optional<fs::path> key_file;
@@ -88,6 +93,7 @@ struct Options {
     bool quiet = false;
     bool verbose = false;
     bool strict_host_keys = false;
+    std::optional<fs::path> known_hosts;
     bool ignore_rdp_cert = false;
     std::string log_path = "crowbar.log";
     std::string output_path = "crowbar.out";
@@ -105,6 +111,7 @@ struct Job {
     std::string password;
     fs::path key_file;
     fs::path vpn_config;
+    std::string credential_ref;
 };
 
 struct ProcessResult {
@@ -250,7 +257,8 @@ Usage:
 Modes:
   openvpn   Test username/password authentication with OpenVPN
   rdp       Test username/password authentication with FreeRDP
-  sshkey    Test SSH private-key authentication with OpenSSH
+  ssh       Test SSH username/password authentication with libssh
+  sshkey    Test SSH private-key authentication with OpenSSH or libssh
   vnckey    Test one VNC password file with a VNC viewer
 
 Targets and credentials:
@@ -260,6 +268,7 @@ Targets and credentials:
   -U, --usernamefile FILE    Usernames, one per line
   -c, --passwd PASSWORD      One password
   -C, --passwdfile FILE      Passwords, one per line
+      --domain NAME          RDP domain (native backend)
   -k, --keyfile FILE|DIR     SSH private key file/directory or VNC password file
   -m, --config FILE          OpenVPN configuration file
 
@@ -268,7 +277,9 @@ Execution:
   -n, --number COUNT         Concurrent workers (default: 5; max: 256)
   -t, --timeout SECONDS      Per-process timeout (default: 15)
   -d, --discover             Find open service ports with Nmap first
+      --backend NAME         Authentication backend: process or native (default: process)
       --strict-host-keys     Require known SSH host keys (default: accept-new)
+      --known-hosts FILE     Use an explicit SSH known-hosts file
       --ignore-rdp-cert      Ignore the RDP server certificate (not recommended)
       --nmap PATH            Nmap executable (default: nmap)
       --ssh-client PATH      OpenSSH client (default: ssh)
@@ -322,6 +333,7 @@ Options parse_options(int argc, char** argv) {
             const auto mode = value_after(i, arg);
             if (mode == "openvpn") options.mode = Mode::OpenVpn;
             else if (mode == "rdp") options.mode = Mode::Rdp;
+            else if (mode == "ssh") options.mode = Mode::Ssh;
             else if (mode == "sshkey") options.mode = Mode::SshKey;
             else if (mode == "vnckey") options.mode = Mode::VncKey;
             else throw std::invalid_argument("unsupported mode: " + mode);
@@ -342,6 +354,8 @@ Options parse_options(int argc, char** argv) {
             options.username = value_after(i, arg);
         } else if (arg == "-U" || arg == "--usernamefile") {
             options.username_file = value_after(i, arg);
+        } else if (arg == "--domain") {
+            options.domain = value_after(i, arg);
         } else if (arg == "-c" || arg == "--passwd") {
             options.password = value_after(i, arg);
         } else if (arg == "-C" || arg == "--passwdfile") {
@@ -362,12 +376,20 @@ Options parse_options(int argc, char** argv) {
             options.output_path = value_after(i, arg);
         } else if (arg == "-d" || arg == "--discover") {
             options.discover = true;
+        } else if (arg == "--backend") {
+            const auto backend = value_after(i, arg);
+            if (backend == "process") options.backend = Backend::Process;
+            else if (backend == "native") options.backend = Backend::Native;
+            else throw std::invalid_argument("backend must be process or native");
+            options.backend_set = true;
         } else if (arg == "-q" || arg == "--quiet") {
             options.quiet = true;
         } else if (arg == "-v" || arg == "--verbose") {
             options.verbose = true;
         } else if (arg == "--strict-host-keys") {
             options.strict_host_keys = true;
+        } else if (arg == "--known-hosts") {
+            options.known_hosts = value_after(i, arg);
         } else if (arg == "--ignore-rdp-cert") {
             options.ignore_rdp_cert = true;
         } else if (arg == "--nmap") {
@@ -405,9 +427,25 @@ Options parse_options(int argc, char** argv) {
         throw std::invalid_argument("log and output paths must be different");
     }
 
+    if (options.mode == Mode::Ssh && !options.backend_set) options.backend = Backend::Native;
+    if (options.mode == Mode::Ssh && options.backend != Backend::Native) {
+        throw std::invalid_argument("SSH password mode requires the native backend");
+    }
+    if (options.mode == Mode::VncKey && options.backend == Backend::Native) {
+        throw std::invalid_argument("VNC currently requires the process backend");
+    }
+    if (!options.domain.empty() &&
+        (options.mode != Mode::Rdp || options.backend != Backend::Native)) {
+        throw std::invalid_argument("--domain requires RDP with the native backend");
+    }
+    if (options.known_hosts && options.mode != Mode::Ssh && options.mode != Mode::SshKey) {
+        throw std::invalid_argument("--known-hosts requires an SSH mode");
+    }
+
     const bool needs_user = options.mode == Mode::OpenVpn || options.mode == Mode::Rdp ||
-                            options.mode == Mode::SshKey;
-    const bool needs_password = options.mode == Mode::OpenVpn || options.mode == Mode::Rdp;
+                            options.mode == Mode::Ssh || options.mode == Mode::SshKey;
+    const bool needs_password = options.mode == Mode::OpenVpn || options.mode == Mode::Rdp ||
+                                options.mode == Mode::Ssh;
     if (needs_user && !options.username && !options.username_file) {
         throw std::invalid_argument("this mode requires -u or -U");
     }
@@ -459,6 +497,7 @@ unsigned default_port(Mode mode) {
     switch (mode) {
         case Mode::OpenVpn: return 443;
         case Mode::Rdp: return 3389;
+        case Mode::Ssh: return 22;
         case Mode::SshKey: return 22;
         case Mode::VncKey: return 5901;
     }
@@ -469,6 +508,7 @@ std::string mode_name(Mode mode) {
     switch (mode) {
         case Mode::OpenVpn: return "OPENVPN";
         case Mode::Rdp: return "RDP";
+        case Mode::Ssh: return "SSH";
         case Mode::SshKey: return "SSH";
         case Mode::VncKey: return "VNC";
     }
@@ -528,7 +568,7 @@ std::vector<Job> build_jobs(const Options& options, const std::vector<std::strin
         for (const auto& target : targets) {
             for (const auto& user : users) {
                 for (const auto& key : keys) {
-                    append_job(jobs, Job{options.mode, target, user, {}, key, {}});
+                    append_job(jobs, Job{options.mode, target, user, {}, key, {}, {}});
                 }
             }
         }
@@ -537,7 +577,7 @@ std::vector<Job> build_jobs(const Options& options, const std::vector<std::strin
             throw std::runtime_error("VNC mode requires one password file");
         }
         for (const auto& target : targets) {
-            append_job(jobs, Job{options.mode, target, {}, {}, *options.key_file, {}});
+            append_job(jobs, Job{options.mode, target, {}, {}, *options.key_file, {}, {}});
         }
     } else {
         const auto users = read_credentials(options.username, options.username_file, "username");
@@ -548,8 +588,10 @@ std::vector<Job> build_jobs(const Options& options, const std::vector<std::strin
         }
         for (const auto& target : targets) {
             for (const auto& user : users) {
-                for (const auto& password : passwords) {
-                    append_job(jobs, Job{options.mode, target, user, password, {}, vpn_config});
+                for (std::size_t password_index = 0; password_index < passwords.size(); ++password_index) {
+                    Job job{options.mode, target, user, passwords[password_index], {}, vpn_config, {}};
+                    job.credential_ref = "password#" + std::to_string(password_index + 1);
+                    append_job(jobs, std::move(job));
                 }
             }
         }
@@ -669,16 +711,12 @@ ProcessResult run_process(const std::string& executable,
         }
         if (!child_done && !stop_on_output.empty() && contains(result.output, stop_on_output)) {
             terminate_process_group(child, status);
-            child_done = true;
-            pipe_done = true;
             break;
         }
         if (std::chrono::steady_clock::now() >= deadline && (!child_done || !pipe_done)) {
             result.timed_out = true;
             kill(-child, SIGKILL);
             waitpid(child, &status, 0);
-            child_done = true;
-            pipe_done = true;
             break;
         }
         if (child_done && !pipe_done) {
@@ -759,6 +797,8 @@ std::vector<std::string> command_for(const Options& options, const Job& job,
     const unsigned port = options.port.value_or(default_port(job.mode));
     std::vector<std::string> args;
     switch (job.mode) {
+        case Mode::Ssh:
+            throw std::invalid_argument("SSH password attempts require the native backend");
         case Mode::SshKey:
             executable = options.ssh;
             args = {"-o", "BatchMode=yes", "-o", "NumberOfPasswordPrompts=0",
@@ -769,6 +809,10 @@ std::vector<std::string> command_for(const Options& options, const Job& job,
                     "-o", "ConnectTimeout=" + std::to_string(options.timeout_seconds),
                     "-v", "-i", job.key_file.string(), "-p", std::to_string(port),
                     "--", job.username + "@" + job.target, "true"};
+            if (options.known_hosts) {
+                args.insert(args.begin(), "-o");
+                args.insert(args.begin() + 1, "UserKnownHostsFile=" + options.known_hosts->string());
+            }
             break;
         case Mode::Rdp:
             executable = options.rdp;
@@ -796,6 +840,8 @@ std::vector<std::string> command_for(const Options& options, const Job& job,
 bool succeeded(const Job& job, const ProcessResult& process) {
     if (process.timed_out && job.mode == Mode::SshKey) return false;
     switch (job.mode) {
+        case Mode::Ssh:
+            return false;
         case Mode::SshKey:
             return contains(process.output, "Authenticated to ") ||
                    (!process.timed_out && process.exit_code == 0);
@@ -863,11 +909,100 @@ std::string job_label(const Job& job) {
     std::string label = mode_name(job.mode) + " " + job.target;
     if (!job.username.empty()) label += " user=" + job.username;
     if (!job.key_file.empty()) label += " key=" + job.key_file.string();
+    if (!job.credential_ref.empty()) label += " candidate=" + job.credential_ref;
     return label;
 }
 
-bool run_job(const Options& options, const Job& job, Logger& logger) {
+std::unique_ptr<crowbar::IAuthEngine> native_engine_for(const Options& options) {
+    switch (options.mode) {
+        case Mode::Ssh:
+        case Mode::SshKey: {
+            crowbar::SshEngineOptions engine_options;
+            engine_options.host_key_policy = options.strict_host_keys
+                                                 ? crowbar::SshHostKeyPolicy::Strict
+                                                 : crowbar::SshHostKeyPolicy::AcceptNew;
+            if (options.known_hosts) engine_options.known_hosts = *options.known_hosts;
+            return crowbar::make_native_ssh_engine(engine_options);
+        }
+        case Mode::Rdp: {
+            crowbar::RdpEngineOptions engine_options;
+            engine_options.certificate_policy = options.ignore_rdp_cert
+                                                    ? crowbar::RdpCertificatePolicy::InsecureIgnore
+                                                    : crowbar::RdpCertificatePolicy::Strict;
+            return crowbar::make_native_rdp_engine(engine_options);
+        }
+        case Mode::OpenVpn: {
+            crowbar::OpenVpnEngineOptions engine_options;
+            engine_options.profile = *options.vpn_config;
+            return crowbar::make_native_openvpn_engine(engine_options);
+        }
+        case Mode::VncKey:
+            break;
+    }
+    throw std::invalid_argument("native backend is not available for this mode");
+}
+
+crowbar::Attempt native_attempt(const Options& options, const Job& job) {
+    crowbar::Attempt attempt;
+    attempt.host = job.target;
+    attempt.port = static_cast<std::uint16_t>(options.port.value_or(default_port(job.mode)));
+    attempt.username = job.username;
+    attempt.domain = options.domain;
+    attempt.secret = job.password;
+    attempt.credential_file = job.key_file;
+    attempt.credential_ref = job.credential_ref;
+    attempt.timeout = std::chrono::seconds(options.timeout_seconds);
+    switch (job.mode) {
+        case Mode::Ssh:
+            attempt.protocol = crowbar::Protocol::Ssh;
+            attempt.credential_kind = crowbar::CredentialKind::Password;
+            break;
+        case Mode::SshKey:
+            attempt.protocol = crowbar::Protocol::Ssh;
+            attempt.credential_kind = crowbar::CredentialKind::PrivateKey;
+            break;
+        case Mode::Rdp:
+            attempt.protocol = crowbar::Protocol::Rdp;
+            attempt.credential_kind = crowbar::CredentialKind::Password;
+            break;
+        case Mode::OpenVpn:
+            attempt.protocol = crowbar::Protocol::OpenVpn;
+            attempt.credential_kind = crowbar::CredentialKind::Password;
+            break;
+        case Mode::VncKey:
+            throw std::invalid_argument("VNC currently requires the process backend");
+    }
+    return attempt;
+}
+
+bool run_native_job(const Options& options, const Job& job, Logger& logger,
+                    std::stop_token stop) {
+    auto engine = native_engine_for(options);
+    if (engine->descriptor().state != crowbar::BackendState::Operational) {
+        throw std::runtime_error(engine->descriptor().detail);
+    }
+    const auto result = engine->authenticate(native_attempt(options, job), stop);
+    if (result.outcome == crowbar::Outcome::BackendUnavailable ||
+        result.outcome == crowbar::Outcome::BackendError) {
+        throw std::runtime_error(result.detail);
+    }
+    if (result.authenticated()) {
+        logger.result("SUCCESS " + job_label(job));
+        return true;
+    }
+    if (options.verbose) {
+        std::string outcome(crowbar::to_string(result.outcome));
+        std::transform(outcome.begin(), outcome.end(), outcome.begin(), [](unsigned char character) {
+            return static_cast<char>(std::toupper(character));
+        });
+        logger.status(outcome + " " + job_label(job) + ": " + result.detail, !options.quiet);
+    }
+    return false;
+}
+
+bool run_job(const Options& options, const Job& job, Logger& logger, std::stop_token stop) {
     logger.attempt("ATTEMPT " + job_label(job));
+    if (options.backend == Backend::Native) return run_native_job(options, job, logger, stop);
     if (options.verbose && !options.quiet) {
         logger.status("Trying " + job_label(job));
     }
@@ -900,6 +1035,17 @@ RunSummary run_jobs(const Options& options, std::vector<Job> jobs, Logger& logge
     if (!options.quiet) {
         logger.status("Queued " + std::to_string(queue.size()) + " authentication attempts");
     }
+    std::stop_source campaign_stop;
+    std::jthread cancellation_watcher([&](const std::stop_token token) {
+        while (!token.stop_requested()) {
+            if (cancellation_requested()) {
+                campaign_stop.request_stop();
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    });
+
     std::vector<std::thread> workers;
     workers.reserve(worker_count);
     for (std::size_t i = 0; i < worker_count; ++i) {
@@ -913,7 +1059,7 @@ RunSummary run_jobs(const Options& options, std::vector<Job> jobs, Logger& logge
                     queue.pop_front();
                 }
                 try {
-                    if (run_job(options, job, logger)) ++successes;
+                    if (run_job(options, job, logger, campaign_stop.get_token())) ++successes;
                     ++attempted;
                 } catch (const OperationCancelled&) {
                     ++attempted;
@@ -936,6 +1082,9 @@ RunSummary run_jobs(const Options& options, std::vector<Job> jobs, Logger& logge
         });
     }
     for (auto& worker : workers) worker.join();
+    campaign_stop.request_stop();
+    cancellation_watcher.request_stop();
+    cancellation_watcher.join();
 
     std::string summary = "Complete: " + std::to_string(attempted.load()) + " attempts, " +
                           std::to_string(successes.load()) + " successes, " +
@@ -957,10 +1106,18 @@ int main_impl(int argc, char** argv) {
                       std::to_string(port));
     }
 
-    if (options.mode == Mode::OpenVpn && geteuid() != 0) {
-        throw std::runtime_error("OpenVPN mode requires root privileges for tunnel setup");
+    if (options.backend == Backend::Native) {
+        const auto engine = native_engine_for(options);
+        if (engine->descriptor().state != crowbar::BackendState::Operational) {
+            throw std::runtime_error(engine->descriptor().detail);
+        }
     }
-    if (options.mode == Mode::OpenVpn && config_has_disallowed_directive(*options.vpn_config)) {
+
+    if (options.mode == Mode::OpenVpn && options.backend == Backend::Process && geteuid() != 0) {
+        throw std::runtime_error("OpenVPN process mode requires root privileges for tunnel setup");
+    }
+    if (options.mode == Mode::OpenVpn && options.backend == Backend::Process &&
+        config_has_disallowed_directive(*options.vpn_config)) {
         throw std::runtime_error(
             "remove remote and nested config directives from the OpenVPN config; "
             "Crowbar supplies and enforces the target");

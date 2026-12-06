@@ -18,6 +18,7 @@ crowbar -b MODE (-s TARGET[,TARGET...] | -S TARGET_FILE) [OPTIONS]
 
 The mode is required:
 
+- `ssh`: username and password through native libssh.
 - `sshkey`: username plus SSH private key file or directory.
 - `rdp`: username and password.
 - `openvpn`: username, password, and OpenVPN configuration file.
@@ -36,6 +37,14 @@ The targets below use loopback. Run them only when the corresponding service is 
 
 When `-k` is a directory, Crowbar recursively includes regular files other than files whose extension is `.pub`. OpenSSH's host-key behavior is `accept-new` by default. Use `--strict-host-keys` to require a previously trusted host key.
 
+Native SSH examples (the new `ssh` password mode selects the native backend automatically):
+
+```bash
+./build/crowbar -b ssh -s 127.0.0.1/32 -u lab-user -C ./lab/passwords.txt
+./build/crowbar -b sshkey --backend native --strict-host-keys \
+  --known-hosts ./lab/known_hosts -s 127.0.0.1/32 -u lab-user -k ./lab/id_ed25519
+```
+
 ### RDP
 
 ```bash
@@ -43,7 +52,7 @@ When `-k` is a directory, Crowbar recursively includes regular files other than 
 ./build/crowbar -b rdp -s 127.0.0.1/32 -U ./lab/users.txt -C ./lab/passwords.txt
 ```
 
-The default client is `xfreerdp`. For an installation that names the binary `xfreerdp3`, pass `--rdp-client xfreerdp3`. Crowbar forces NLA and `/cert:deny` unless `--ignore-rdp-cert` is added. Only FreeRDP's explicit authentication-only success message counts as success; internal errors and access-privilege errors are not treated as valid credentials.
+The default process client is `xfreerdp`. For an installation that names the binary `xfreerdp3`, pass `--rdp-client xfreerdp3`. Both backends force NLA and deny unverified certificates unless `--ignore-rdp-cert` is added. Use `--backend native` for the in-process FreeRDP adapter and optionally `--domain NAME`. The process backend accepts only FreeRDP's explicit authentication-only success message; the native backend uses numeric FreeRDP error codes. Internal errors and access-privilege errors are not treated as valid credentials in either backend.
 
 ### OpenVPN
 
@@ -115,7 +124,7 @@ The maximum expansion is 65,536 unique IPv4 addresses. CIDR expansion includes a
 
 | Option | Description |
 | --- | --- |
-| `-b`, `--brute` | Required mode: `openvpn`, `rdp`, `sshkey`, or `vnckey`. |
+| `-b`, `--brute` | Required mode: `openvpn`, `rdp`, `ssh`, `sshkey`, or `vnckey`. |
 | `-s`, `--server` | Target expression or comma-separated target expressions. |
 | `-S`, `--serverfile` | File of target expressions. |
 | `-u`, `--username` | One username. |
@@ -128,7 +137,10 @@ The maximum expansion is 65,536 unique IPv4 addresses. CIDR expansion includes a
 | `-n`, `--number` | Worker count from 1 to 256; default 5. |
 | `-t`, `--timeout` | Client process timeout in seconds from 1 to 3600; default 15. Nmap uses at least 60 seconds per scan batch. |
 | `-d`, `--discover` | Run Nmap discovery first. |
+| `--backend NAME` | `process` or `native`; default `process`, except `ssh` mode defaults to `native`. Native is currently operational for SSH/RDP only. |
+| `--domain NAME` | RDP domain for the native backend. |
 | `--strict-host-keys` | Require a previously trusted SSH host key. |
+| `--known-hosts FILE` | Use an explicit SSH known-hosts file. |
 | `--ignore-rdp-cert` | Ignore the RDP certificate; not recommended outside a controlled lab. |
 | `--nmap PATH` | Nmap executable name or path. |
 | `--ssh-client PATH` | OpenSSH executable name or path. |
@@ -146,5 +158,5 @@ The maximum expansion is 65,536 unique IPv4 addresses. CIDR expansion includes a
 
 Crowbar returns `0` after a completed run with no execution errors, `1` when one or more jobs could not be executed, and `2` for argument, configuration, discovery, or other startup failures. Authentication rejection alone does not produce an execution-error exit status. Cancellation returns `130` for `SIGINT` or `143` for `SIGTERM`; active clients are terminated and queued work is not started.
 
-Crowbar appends to both files. Outputs must be regular files, symbolic links are rejected, and permissions are restricted to owner read/write (`0600`). The attempt log records mode, target, username where applicable, and key path where applicable. The output file records successes, optional verbose failures, execution errors, and the final summary. Passwords are not included. Protect these files because target names, usernames, key paths, and successful results may still be sensitive.
+Crowbar appends to both files. Outputs must be regular files, symbolic links are rejected, and permissions are restricted to owner read/write (`0600`). The attempt log records mode, target, username where applicable, and key path where applicable. The output file records successes, optional verbose failures, execution errors, and the final summary. Passwords are not included. Password attempts include a non-secret `candidate=password#N` reference so a successful list entry can be identified without logging its value. Protect these files because target names, usernames, key paths, and successful results may still be sensitive.
 

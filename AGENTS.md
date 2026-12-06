@@ -12,8 +12,8 @@
 
 - `src/main.cpp` is the executable entrypoint and currently owns CLI parsing, job planning, external-client process management, result classification, logging, and worker threads.
 - `src/core.cpp` implements only IPv4/CIDR/range/wildcard expansion and is built separately as `crowbar_core`; keep target-expansion logic independently testable through `include/crowbar/core.hpp`.
-- Operational authentication is still delegated to external Nmap, OpenSSH, FreeRDP, OpenVPN, and VNC viewer executables. These are runtime dependencies, not current build dependencies.
-- `include/crowbar/engine.hpp` is the protocol-neutral API. libssh and FreeRDP adapters are operational when compiled, but the main CLI does not select them yet. OpenVPN remains a scaffold and must never simulate success. Follow `docs/native-architecture.md`; `CROWBAR_FETCH_FREERDP=ON` builds pinned FreeRDP 3.34.1 sources when development files are absent.
+- The default `process` backend delegates to external Nmap, OpenSSH, FreeRDP, OpenVPN, and VNC viewer executables. Native SSH/RDP adapters use libraries instead; OpenVPN still requires the process backend.
+- `include/crowbar/engine.hpp` is the protocol-neutral API. libssh and FreeRDP adapters are operational when compiled and are selected with `--backend native`. OpenVPN remains a scaffold and must never simulate success. Follow `docs/native-architecture.md`; `CROWBAR_FETCH_FREERDP=ON` builds pinned FreeRDP 3.34.1 sources when development files are absent.
 
 ## Project-specific constraints
 
