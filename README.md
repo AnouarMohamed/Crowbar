@@ -1,33 +1,33 @@
 # Crowbar
 
-Crowbar is a network credential brute-force tool for authorized penetration testing. I built it to cover authentication paths that are awkward or missing in general-purpose workflows, and to make those checks repeatable across targets and candidate files. It focuses on OpenVPN authentication and client-driven checks for RDP, SSH private keys, and VNC password files.
+**Crowbar is a standalone, full-fledged offensive-security credential attack platform for authorized penetration testing.** It provides native, in-process SSH and RDP attack engines alongside process-backed OpenVPN, SSH, RDP, and VNC compatibility modes. Crowbar is an independent tool, not a Hydra frontend and not merely an external-client orchestrator.
 
-I position Crowbar as a specialized companion to tools such as THC Hydra, not a replacement. Hydra's current service list includes RDP, SSH, SSH-key authentication, and VNC, while it does not list OpenVPN. Crowbar's clearest protocol gap is therefore OpenVPN; its other modes provide a different workflow by driving FreeRDP, OpenSSH, and a VNC viewer with target and candidate files. Hydra's module set changes, so comparisons should be checked against the installed version. ([Hydra service list](https://github.com/vanhauser-thc/thc-hydra/blob/master/hydra.1))
+Crowbar submits candidate credentials, keys, and password files to scoped targets and records structured authentication outcomes. It does not recover passwords from hashes or decrypt captured traffic.
 
-Crowbar submits the supplied candidate credentials to a service and observes the client result. It does not implement encryption, recover passwords from hashes, or decrypt network traffic.
+![Crowbar architecture](images/crowbar-architecture.svg)
 
-## Features
+## Current capabilities
 
-- SSH private-key testing through OpenSSH or native libssh, plus native SSH password authentication.
-- Native FreeRDP authentication with NLA and numeric result classification; process backends remain available for compatibility.
-- RDP authentication attempts through FreeRDP's authentication-only mode.
-- OpenVPN username/password attempts through the OpenVPN client.
-- VNC password-file attempts through a VNC viewer.
-- IPv4 address, CIDR, inclusive range, wildcard, comma-separated target, and target-file expansion.
-- Optional Nmap discovery before authentication attempts.
-- Bounded worker concurrency and process timeouts.
-- Argument-vector process launches; Crowbar does not build shell command strings.
-- Attempt and result files that omit passwords.
+| Module | Native engine | Process backend | Authentication behavior |
+| --- | --- | --- | --- |
+| SSH password | libssh | — | Password and keyboard-interactive API support, explicit host-key policy |
+| SSH private key | libssh | OpenSSH | Explicit candidate key, no agent/default-identity fallback in native mode |
+| RDP | FreeRDP | FreeRDP | NLA-only, domain support in native mode, numeric native result classification |
+| OpenVPN | Planned; currently an unavailable scaffold | OpenVPN 2 | Username/password attempts with target enforcement and one connection try |
+| VNC | — | TigerVNC-style viewer | One VNC password file per target |
+
+Shared capabilities include IPv4/CIDR/range/wildcard target expansion, target files, optional Nmap discovery, bounded worker concurrency, per-attempt deadlines, campaign cancellation, non-secret candidate references, and owner-only output files.
+
+**Platform status:** the full CLI currently requires POSIX/Linux. Core and native-engine libraries also build on Windows, but a completed Windows-native CLI has not been released. Native OpenVPN and native VNC are not operational. See the [capability and verification matrix](docs/capabilities.md) before interpreting results.
 
 ## Requirements
 
 - A C++20 compiler.
 - CMake 3.16 or later.
-- The current CLI requires POSIX/Linux process APIs (`posix_spawn`, `poll`, and process groups). The core and native-engine libraries can also be built without the legacy CLI on Windows.
-- Optional for the new native engine APIs: libssh 0.11.5+ (0.12.2 recommended) and FreeRDP 3.20.1+. CMake builds adapters when their dependencies are found. `CROWBAR_FETCH_FREERDP=ON` uses pinned FreeRDP 3.34.1 sources when development files are unavailable. Use `--backend native` to select them for SSH and RDP attempts.
-- The external clients for the selected legacy mode:
+- Optional native dependencies: libssh 0.11.5+ (0.12.2 recommended) and FreeRDP 3.20.1+ (3.34.1 recommended).
+- Process-backend clients as needed:
 
-| Mode | Default client | Option to override |
+| Module | Default executable | Override |
 | --- | --- | --- |
 | SSH | `ssh` | `--ssh-client` |
 | RDP | `xfreerdp` | `--rdp-client` |
@@ -35,102 +35,108 @@ Crowbar submits the supplied candidate credentials to a service and observes the
 | VNC | `vncviewer` | `--vnc-client` |
 | Discovery | `nmap` | `--nmap` |
 
-Each client must be available on `PATH` or supplied by its option. Crowbar does not install these programs. OpenVPN mode requires root privileges because the client may create a tunnel interface.
+Native dependencies are auto-detected. `CROWBAR_FETCH_FREERDP=ON` fetches pinned FreeRDP 3.34.1 sources when development files are unavailable. Process executables are only needed for the selected process mode. OpenVPN process mode requires root because it may create a tunnel interface.
 
-## Build
+## Build and test
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-```
-
-Run the test suite with:
-
-```bash
 ctest --test-dir build --output-on-failure
 ```
 
-The executable is `build/crowbar`. To install it to the configured system prefix:
+To build the native RDP adapter without installed FreeRDP development files:
 
 ```bash
-cmake --install build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCROWBAR_FETCH_FREERDP=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
 ```
+
+The executable is `build/crowbar`. Install it with `cmake --install build`.
 
 ## Quick start
 
-Use Crowbar only within an authorized penetration test or a lab you control. These examples use loopback and synthetic credentials; they require the corresponding local service and client.
+Use Crowbar only within an authorized engagement or a lab you control. These examples use loopback and synthetic credentials.
 
-### SSH key
+### Native SSH password attack
+
+```bash
+./build/crowbar -b ssh -s 127.0.0.1/32 \
+  -U ./lab/usernames.txt -C ./lab/passwords.txt -n 4 -t 10
+```
+
+The `ssh` mode selects the native backend automatically. Successful results include a non-secret candidate reference such as `candidate=password#3`, not the password itself.
+
+### SSH private keys
+
+Process backend:
 
 ```bash
 ./build/crowbar -b sshkey -s 127.0.0.1/32 -u lab-user -k ./lab-keys/
 ```
 
-The key path may be one private key or a directory. Crowbar recursively finds regular files and skips files with the `.pub` extension.
-
-### RDP
+Native backend with an isolated trust store:
 
 ```bash
-./build/crowbar -b rdp -s 127.0.0.1/32 -u lab-user -c 'lab-password'
+./build/crowbar -b sshkey --backend native --strict-host-keys \
+  --known-hosts ./lab/known_hosts \
+  -s 127.0.0.1/32 -u lab-user -k ./lab/id_ed25519
 ```
 
-RDP requires Network Level Authentication (NLA) and denies unverified certificates by default. `--ignore-rdp-cert` disables certificate verification and should be used only when the lab requires that behavior.
+A key path may be one private key or a directory. Crowbar recursively finds regular files and skips `.pub` files.
 
-### OpenVPN
+### Native RDP
+
+```bash
+./build/crowbar -b rdp --backend native -s 127.0.0.1/32 \
+  -U ./lab/usernames.txt -C ./lab/passwords.txt --domain LAB
+```
+
+Both RDP backends require Network Level Authentication and deny unverified certificates by default. `--ignore-rdp-cert` is an explicit insecure override for controlled labs.
+
+### OpenVPN process backend
 
 ```bash
 sudo ./build/crowbar -b openvpn -s 127.0.0.1/32 \
   -u lab-user -c 'lab-password' -m ./lab/client.conf
 ```
 
-Crowbar supplies and enforces the target and port after loading the OpenVPN profile. Remove `remote` and nested `config` directives so no alternate destination or override is hidden in another profile. Each queued attempt permits one OpenVPN connection try.
+Remove `remote` and nested `config` directives from the supplied profile. Crowbar loads the profile first and then enforces the target, port, noninteractive authentication failure, and one connection try. OpenVPN can alter routing; use an isolated configuration and machine.
 
-### VNC
+### VNC and discovery
 
 ```bash
 ./build/crowbar -b vnckey -s 127.0.0.1/32 -k ./lab/vnc-password
-```
-
-VNC mode accepts one VNC password file, not a directory or a list of passwords.
-
-### Lists and discovery
-
-```bash
-./build/crowbar -b rdp -S ./lab/targets.txt \
-  -U ./lab/usernames.txt -C ./lab/passwords.txt -n 4 -t 10
-```
-
-To discover hosts with the selected mode's port open before testing:
-
-```bash
 ./build/crowbar -b rdp -s 127.0.0.1/32 \
   -u lab-user -c 'lab-password' -d
 ```
 
-See [Usage](docs/usage.md) for every option and mode-specific behavior.
+VNC accepts one password file per target. Discovery sends Nmap probes before authentication attempts.
+
+See [Usage](docs/usage.md) for every option and the [capability matrix](docs/capabilities.md) for current backend and verification boundaries.
 
 ## Defaults and limits
 
-| Mode | Default port |
+| Module | Default port |
 | --- | ---: |
 | OpenVPN | 443 |
 | RDP | 3389 |
 | SSH | 22 |
 | VNC | 5901 |
 
-The default worker count is 5, the default client timeout is 15 seconds, and the maximum worker count is 256. Crowbar rejects target expansions above 65,536 addresses and attempt plans above 200,000 jobs. A CIDR expansion includes every address in the block, including network and broadcast addresses where those concepts apply; it does not filter them out.
+The default worker count is 5, the default attempt timeout is 15 seconds, and the maximum worker count is 256. Crowbar rejects target expansions above 65,536 addresses and attempt plans above 200,000 jobs. CIDR expansion includes every address, including network and broadcast addresses where applicable.
+
+`SIGINT` cancels active work and returns `130`; `SIGTERM` returns `143`. Execution errors return `1`, and argument/configuration/startup failures return `2`.
 
 ## Output and secrets
 
-Crowbar appends attempt descriptions to `crowbar.log` and statuses and successful results to `crowbar.out` in the current directory. Both must be regular files rather than symbolic links and are restricted to owner read/write permissions (`0600`). Passwords are not written to these files. The RDP process backend still receives its password as a process argument, which may be visible to other local processes with sufficient permissions; the native backend keeps it in process memory. OpenVPN receives credentials through a temporary file created with mode `0600`; Crowbar removes it when the attempt completes. The operating system or a process crash may affect cleanup.
+Crowbar appends attempts to `crowbar.log` and statuses/results to `crowbar.out`. Outputs must be regular files, symbolic links are rejected, and permissions are restricted to owner read/write (`0600`). Passwords are never written to these files. Password-list attempts include non-secret candidate references so successful entries can be identified safely.
 
-Treat output files as sensitive because they contain targets, usernames, key paths, and successful results. Use synthetic lab credentials and protect the output directory.
+The RDP process backend exposes passwords in process arguments; the native backend keeps them in process memory. OpenVPN uses a temporary `0600` credential file and removes it after the attempt, but unlinking is not secure erasure. Outputs still contain targets, usernames, key paths, and successful-result metadata and must be protected.
 
-## Architecture and design notes
+## Architecture and development
 
-The C++ code expands and validates target addresses, builds a bounded attempt plan, then uses a fixed-size worker pool with process or native backends. Child processes receive separate arguments and their combined output is captured with a timeout; native engines use structured results and library cancellation APIs. See [Architecture](docs/architecture.md) and [Security and scope](docs/security-and-scope.md).
+Crowbar's C++20 core expands targets and builds a bounded attempt plan. Workers invoke either native library engines or argument-vector process clients. Native engines return structured outcomes and numeric error codes; process modes use client-specific result classification. See [Architecture](docs/architecture.md), [Native engine architecture](docs/native-architecture.md), [Development](docs/development.md), and [Security and scope](docs/security-and-scope.md).
 
-Crowbar is also developing native libssh, FreeRDP, and OpenVPN 3 engines with structured result classification and Linux/Windows support. The libssh and FreeRDP adapters are operational through the engine API and `--backend native`; OpenVPN remains an explicit scaffold. The process backend remains the default compatibility path. See [Native engine architecture](docs/native-architecture.md) for the migration design and upstream integration constraints.
-
-The cryptography notes explain what Crowbar tests and how SSH signatures and password-verifier KDFs relate to the project. See [Cryptography notes](docs/cryptography-notes.md).
-
+Cryptographic protocol exchanges are implemented by maintained upstream libraries or clients, not custom Crowbar cryptography. See [Cryptography notes](docs/cryptography-notes.md).

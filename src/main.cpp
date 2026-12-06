@@ -249,7 +249,7 @@ private:
 };
 
 void print_help(std::ostream& out) {
-    out << R"(Crowbar - authentication testing for authorized systems
+    out << R"(Crowbar - standalone offensive-security credential attack platform
 
 Usage:
   crowbar -b MODE (-s TARGET[,TARGET...] | -S TARGET_FILE) [options]

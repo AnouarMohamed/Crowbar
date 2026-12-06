@@ -4,7 +4,7 @@
 
 Crowbar is migrating from process-only authentication drivers to native, library-backed engines. The shared C++20 API is present. The libssh adapter is operational with libssh 0.11.5+, and the FreeRDP adapter is operational with FreeRDP 3.20.1+ (3.34.1 used for the pinned fetched build). They are exercised through the public engine API and can be selected with `--backend native` for SSH and RDP attempts. OpenVPN remains an explicit `BackendState::Scaffold` and returns `Outcome::BackendUnavailable`. SSH has real loopback authentication tests; RDP has numeric classification and loopback transport tests, while real NLA success requires an isolated Windows Server fixture.
 
-The existing process-driven CLI remains the operational backend on POSIX. Portable core/engine libraries can be built on Windows with `CROWBAR_BUILD_LEGACY_CLI=OFF`; this is build portability, not a completed Windows CLI release.
+The process backend remains the default compatibility path on POSIX; native SSH/RDP are selected explicitly, except `ssh` password mode defaults to native. Portable core/engine libraries can be built on Windows with `CROWBAR_BUILD_LEGACY_CLI=OFF`; this is build portability, not a completed Windows CLI release.
 
 ## Design rules
 
@@ -14,7 +14,7 @@ The existing process-driven CLI remains the operational backend on POSIX. Portab
 4. Every attempt has its own protocol context. A context is owned by one worker thread; cancellation uses the library's supported cross-thread operation, followed by `join`.
 5. Host-key and certificate policies are deterministic and isolated from ambient user configuration unless explicitly enabled.
 6. Results contain candidate references and numeric native error codes, never passwords or unsanitized credential-bearing output.
-7. Upstream releases are pinned. Licenses and third-party notices are reviewed before a dependency is distributed.
+7. Fetched upstream sources are pinned and system packages must meet reviewed minimum versions. Licenses and third-party notices are reviewed before distribution.
 
 ## Shared API
 
@@ -27,7 +27,7 @@ The existing process-driven CLI remains the operational backend on POSIX. Portab
 
 `src/engines/native_engine.hpp` applies common validation and pre-dispatch cancellation to every native engine. `backend_registry()` describes native engines and existing process drivers without pretending that process adapters already implement `IAuthEngine`.
 
-## Planned upstream engines
+## Upstream engine integrations
 
 | Engine | Upstream baseline | Crowbar adapter responsibilities | License to preserve |
 | --- | --- | --- | --- |
@@ -79,4 +79,4 @@ References: [developer guide](https://openvpn.github.io/openvpn3), [ClientAPI](h
 2. Complete the remaining native engines one at a time with local negative/positive protocol tests; keep process backends selectable for compatibility.
 3. Move campaign scheduling to the shared API: global/per-target/per-account concurrency, exactly-once policy, stop-on-success, cancellation, and lockout safeguards.
 4. Add atomic resume state and JSONL/CSV reporting with candidate references and native error codes.
-5. Validate Linux and Windows packages, isolated OpenSSH/OpenVPN/Windows Server labs, sanitizers, fuzzing, and dependency/license scanning before declaring native backends operational.
+5. Validate Linux and Windows packages, isolated OpenSSH/OpenVPN/Windows Server labs, sanitizers, fuzzing, and dependency/license scanning before describing the platform as production-hardened across those targets.

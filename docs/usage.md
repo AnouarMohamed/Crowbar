@@ -1,6 +1,6 @@
 # Usage
 
-Crowbar is a credential brute-force tool for authorized penetration testing. It submits supplied candidate passwords or key files to selected services and reports accepted credentials. I use it only on systems I own or have explicit permission to assess; for coursework and demonstrations, I use loopback or isolated virtual machines with synthetic credentials.
+Crowbar is a standalone, full-fledged offensive-security credential attack platform for authorized penetration testing. It submits candidate passwords, keys, and password files through native engines or process backends and reports structured authentication outcomes. See the [capability and verification matrix](capabilities.md) for current coverage. I use it only on systems I own or have explicit permission to assess; for coursework and demonstrations, I use loopback or isolated virtual machines with synthetic credentials.
 
 ## Build and launch
 
@@ -35,7 +35,7 @@ The targets below use loopback. Run them only when the corresponding service is 
 ./build/crowbar -b sshkey -s 127.0.0.1/32 -U ./lab/users.txt -k ./lab/keys/
 ```
 
-When `-k` is a directory, Crowbar recursively includes regular files other than files whose extension is `.pub`. OpenSSH's host-key behavior is `accept-new` by default. Use `--strict-host-keys` to require a previously trusted host key.
+When `-k` is a directory, Crowbar recursively includes regular files other than files whose extension is `.pub`. SSH host-key behavior is `accept-new` by default in both backends. Use `--strict-host-keys` to require a previously trusted host key.
 
 Native SSH examples (the new `ssh` password mode selects the native backend automatically):
 

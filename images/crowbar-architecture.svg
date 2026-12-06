@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-labelledby="title description">
+  <title id="title">Crowbar offensive-security credential attack platform</title>
+  <desc id="description">Crowbar CLI and campaign scheduler feeding native libssh and FreeRDP engines, OpenVPN and VNC process backends, and secure structured results.</desc>
+  <defs>
+    <style>
+      .title { fill: #f8fafc; font: 700 31px sans-serif; }
+      .subtitle { fill: #94a3b8; font: 17px sans-serif; }
+      .box-title { fill: #f8fafc; font: 700 19px sans-serif; }
+      .text { fill: #cbd5e1; font: 15px monospace; }
+      .status { fill: #6ee7b7; font: 700 13px sans-serif; }
+      .planned { fill: #fbbf24; font: 700 13px sans-serif; }
+      .arrow { stroke: #64748b; stroke-width: 3; fill: none; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="650" rx="22" fill="#0f172a"/>
+  <text x="600" y="55" text-anchor="middle" class="title">CROWBAR</text>
+  <text x="600" y="85" text-anchor="middle" class="subtitle">Standalone offensive-security credential attack platform</text>
+
+  <rect x="45" y="130" width="275" height="370" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="70" y="168" class="box-title">CLI &amp; scope</text>
+  <text x="70" y="207" class="text">Targets &amp; credentials</text>
+  <text x="70" y="239" class="text">Native / process backend</text>
+  <text x="70" y="271" class="text">Host &amp; certificate trust</text>
+  <text x="70" y="303" class="text">Bounded concurrency</text>
+  <text x="70" y="335" class="text">Nmap discovery</text>
+  <text x="70" y="385" class="status">AUTHORIZED ENGAGEMENTS</text>
+
+  <rect x="435" y="130" width="330" height="370" rx="14" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
+  <text x="460" y="168" class="box-title">Campaign engine</text>
+  <text x="460" y="207" class="text">Target × user × candidate</text>
+  <text x="460" y="239" class="text">Worker pool &amp; deadlines</text>
+  <text x="460" y="271" class="text">Cancellation &amp; cleanup</text>
+  <text x="460" y="303" class="text">Structured outcomes</text>
+  <text x="460" y="335" class="text">Candidate references</text>
+  <text x="460" y="385" class="status">NO PASSWORDS IN LOGS</text>
+
+  <path d="M320 315 L435 315" class="arrow"/>
+
+  <rect x="865" y="115" width="290" height="95" rx="12" fill="#172554" stroke="#60a5fa" stroke-width="2"/>
+  <text x="890" y="148" class="box-title">Native SSH · libssh</text>
+  <text x="890" y="178" class="text">Passwords · keys · host trust</text>
+  <text x="890" y="198" class="status">OPERATIONAL</text>
+
+  <rect x="865" y="230" width="290" height="95" rx="12" fill="#172554" stroke="#60a5fa" stroke-width="2"/>
+  <text x="890" y="263" class="box-title">Native RDP · FreeRDP</text>
+  <text x="890" y="293" class="text">NLA · domains · numeric results</text>
+  <text x="890" y="313" class="status">OPERATIONAL</text>
+
+  <rect x="865" y="345" width="290" height="95" rx="12" fill="#292524" stroke="#f59e0b" stroke-width="2"/>
+  <text x="890" y="378" class="box-title">OpenVPN · process</text>
+  <text x="890" y="408" class="text">OpenVPN 2 compatibility</text>
+  <text x="890" y="428" class="planned">NATIVE ENGINE PLANNED</text>
+
+  <rect x="865" y="460" width="290" height="95" rx="12" fill="#292524" stroke="#f59e0b" stroke-width="2"/>
+  <text x="890" y="493" class="box-title">VNC · process</text>
+  <text x="890" y="523" class="text">TigerVNC-style password files</text>
+  <text x="890" y="543" class="status">OPERATIONAL</text>
+
+  <path d="M765 315 L835 315 L835 162 L865 162" class="arrow"/>
+  <path d="M765 315 L865 315" class="arrow"/>
+  <path d="M765 315 L835 315 L835 392 L865 392" class="arrow"/>
+  <path d="M765 315 L835 315 L835 507 L865 507" class="arrow"/>
+
+  <rect x="245" y="545" width="710" height="70" rx="12" fill="#111827" stroke="#334155"/>
+  <text x="600" y="575" text-anchor="middle" class="text">Secure results · native error codes · candidate attribution</text>
+  <text x="600" y="600" text-anchor="middle" class="subtitle">Full CLI: POSIX/Linux · Portable libraries: Linux and Windows</text>
+</svg>
